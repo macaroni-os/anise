@@ -146,7 +146,7 @@ github.com/fxamacker/cbor/v2
 # github.com/geaaru/pkgs-checker v0.17.1
 ## explicit; go 1.26.0
 github.com/geaaru/pkgs-checker/pkg/gentoo
-# github.com/geaaru/tar-formers v0.10.9
+# github.com/geaaru/tar-formers v0.10.11
 ## explicit; go 1.26.0
 github.com/geaaru/tar-formers/pkg/executor
 github.com/geaaru/tar-formers/pkg/logger
@@ -478,7 +478,7 @@ github.com/spf13/viper/internal/features
 # github.com/subosito/gotenv v1.6.0
 ## explicit; go 1.18
 github.com/subosito/gotenv
-# github.com/ulikunitz/xz v0.5.17
+# github.com/ulikunitz/xz v0.5.18
 ## explicit; go 1.20
 github.com/ulikunitz/xz
 github.com/ulikunitz/xz/internal/hash
