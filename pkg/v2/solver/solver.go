@@ -559,7 +559,7 @@ func (s *Solver) Install(pkgsref *[]*pkg.DefaultPackage) (*artifact.ArtifactsPac
 		err := wr.ReadWagonIdentify(repobasedir)
 		if err != nil {
 			return nil, nil, fmt.Errorf(
-				"Error on read repository identity file: " + err.Error(),
+				"Error on read repository identity file: %s", err.Error(),
 			)
 		}
 
