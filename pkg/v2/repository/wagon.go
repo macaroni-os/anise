@@ -150,6 +150,12 @@ func (w *WagonRepository) ClearCatalog() {
 //
 // If force is true the download of the meta and tree files are done always.
 func (w *WagonRepository) Sync(force bool) error {
+	repobasedir := config.AniseCfg.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
+	return w.SyncTo(repobasedir, force)
+}
+
+// SyncTo downloads the repository metadata into the given directory.
+func (w *WagonRepository) SyncTo(repobasedir string, force bool) error {
 	var treefs, metafs string
 	aurora := GetAurora()
 
@@ -165,7 +171,6 @@ func (w *WagonRepository) Sync(force bool) error {
 		return errors.Wrap(err, "While downloading "+REPOSITORY_SPECFILE)
 	}
 
-	repobasedir := config.AniseCfg.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
 	newIdentity := NewWagonIdentify(w.Identity.AniseRepository.Clone())
 	err = newIdentity.Load(file)
 	if err != nil {
