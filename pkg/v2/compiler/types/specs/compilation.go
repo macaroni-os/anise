@@ -50,14 +50,8 @@ func (cs *CompilationSpec) SetBuildOptions(b options.Compiler) {
 }
 
 func (cs *CompilationSpec) IsValid() (bool, error) {
-
-	if !cs.IsVirtual() {
-		if cs.Image == "" {
-			if len(cs.Package.GetRequires()) == 0 && len(cs.Copy) == 0 {
-				return false,
-					errors.New("No requires, image or layer to join found")
-			}
-		}
+	if !cs.IsVirtual() && !cs.HasImageSource() && len(cs.Copy) == 0 {
+		return false, errors.New("No requires, image or layer to join found")
 	}
 
 	return true, nil
@@ -156,11 +150,10 @@ func (cs *CompilationSpec) UnpackedPackage() bool {
 	return unpack
 }
 
-// HasImageSource returns true when the compilation spec has an image source.
-// a compilation spec has an image source when it depends on other packages or have a source image
-// explictly supplied
+// HasImageSource reports whether the root filesystem comes from build dependencies,
+// an explicit image or atoms from a repository.
 func (cs *CompilationSpec) HasImageSource() bool {
-	return (cs.Package != nil && len(cs.GetPackage().GetRequires()) != 0) || cs.GetImage() != "" || (cs.RequiresFinalImages && len(cs.Package.GetRequires()) != 0)
+	return (cs.Package != nil && len(cs.GetPackage().GetRequires()) != 0) || cs.GetImage() != "" || len(cs.Atoms) > 0
 }
 
 func (cs *CompilationSpec) CopyRetrieves(dest string) error {
@@ -216,6 +209,7 @@ func (csl *CompilationSpecLoad) ToSpec() *CompilationSpec {
 		Excludes:            csl.Excludes,
 		BuildOptions:        csl.BuildOptions,
 		Copy:                csl.Copy,
+		Atoms:               csl.Atoms,
 		RequiresFinalImages: csl.RequiresFinalImages,
 		Package:             csl.DefaultPackage,
 		FlatImage:           csl.FlatImage,
@@ -236,11 +230,9 @@ func (cs *CompilationSpecLoad) UnpackedPackage() bool {
 	return unpack
 }
 
-// HasImageSource returns true when the compilation spec has an image source.
-// a compilation spec has an image source when it depends on other packages or have a source image
-// explictly supplied
+// HasImageSource reports whether the loaded spec supplies an image or root filesystem.
 func (cs *CompilationSpecLoad) HasImageSource() bool {
-	return (cs.DefaultPackage != nil && len(cs.DefaultPackage.GetRequires()) != 0) || cs.GetImage() != "" || (cs.RequiresFinalImages && len(cs.DefaultPackage.GetRequires()) != 0)
+	return (cs.DefaultPackage != nil && len(cs.DefaultPackage.GetRequires()) != 0) || cs.GetImage() != "" || len(cs.Atoms) > 0
 }
 
 // IsVirtual returns true if the spec is virtual.

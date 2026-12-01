@@ -7,6 +7,8 @@ package specs
 import (
 	pkg "github.com/macaroni-os/anise/pkg/package"
 	"github.com/macaroni-os/anise/pkg/v2/compiler/types/options"
+
+	tarf_specs "github.com/geaaru/tar-formers/pkg/specs"
 )
 
 type CopyField struct {
@@ -14,6 +16,15 @@ type CopyField struct {
 	Image       string              `json:"image,omitempty" yaml:"image,omitempty"`
 	Source      string              `json:"source" yaml:"source"`
 	Destination string              `json:"destination" yaml:"destination"`
+}
+
+type AtomsField struct {
+	Repository string                `json:"repository" yaml:"repository"`
+	Type       string                `json:"type,omitempty" yaml:"type,omitempty"`
+	Artefacts  []*pkg.DefaultPackage `json:"artefacts" yaml:"artefacts"`
+	Urls       []string              `json:"urls,omitempty" yaml:"urls,omitempty"`
+	MaskRules  []string              `json:"mask_rules,omitempty" yaml:"mask_rules,omitempty"`
+	Spec       *tarf_specs.SpecFile  `json:"spec,omitempty" yaml:"spec,omitempty"`
 }
 
 type CompilationSpec struct {
@@ -33,7 +44,8 @@ type CompilationSpec struct {
 
 	BuildOptions *options.Compiler `json:"build_options" yaml:"build_options"`
 
-	Copy []CopyField `json:"copy" yaml:"copy"`
+	Copy  []CopyField  `json:"copy" yaml:"copy"`
+	Atoms []AtomsField `json:"atoms,omitempty" yaml:"atoms,omitempty"`
 
 	RequiresFinalImages bool `json:"requires_final_images" yaml:"requires_final_images"`
 	FlatImage           bool `json:"flat_image,omitempty" yaml:"flat_image,omitempty"`
@@ -60,7 +72,8 @@ type CompilationSpecLoad struct {
 
 	BuildOptions *options.Compiler `json:"build_options,omitempty" yaml:"build_options,omitempty"`
 
-	Copy []CopyField `json:"copy,omitempty" yaml:"copy,omitempty"`
+	Copy  []CopyField  `json:"copy,omitempty" yaml:"copy,omitempty"`
+	Atoms []AtomsField `json:"atoms,omitempty" yaml:"atoms,omitempty"`
 
 	RequiresFinalImages bool `json:"requires_final_images,omitempty" yaml:"requires_final_images,omitempty"`
 	FlatImage           bool `json:"flat_image,omitempty" yaml:"flat_image,omitempty"`
