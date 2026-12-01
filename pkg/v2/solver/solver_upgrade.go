@@ -119,6 +119,9 @@ func (s *Solver) Upgrade() (*artifact.ArtifactsPack, *artifact.ArtifactsPack, *a
 	if s.Opts.NoDeps {
 		for _, pname := range pList {
 			plist, _ := s.candidatesMap.Artifacts[pname]
+			if len(plist) == 0 {
+				continue
+			}
 
 			val, ok := s.systemMap.Packages[pname]
 			if ok {
@@ -195,58 +198,41 @@ func (s *Solver) Upgrade() (*artifact.ArtifactsPack, *artifact.ArtifactsPack, *a
 					ans2Update.Artifacts = append(ans2Update.Artifacts, acandidate)
 				}
 
-				// Check if the package provides packages installed
-				if acandidate.GetPackage().HasProvides() {
-					for _, prov := range acandidate.GetPackage().GetProvides() {
-						if pr, present := s.systemMap.Packages[prov.PackageName()]; present {
-							Debug(fmt.Sprintf("[%s] provides and replace the existing %s.",
-								acandidate.GetPackage().PackageName(),
-								pr[0].HumanReadableString()))
-
-							art2rm = &artifact.PackageArtifact{
-								Runtime: pr[0],
-							}
-
-							if !ans2Remove.IsPresent(art2rm) {
-								ans2Remove.Artifacts = append(ans2Remove.Artifacts, art2rm)
-							}
-						}
-					}
-				}
-
 			} else {
 				// POST: New package.
-
-				// Check if the package provides packages installed.
-				// This could happens for example when a new package is available
-				// and this replace an old package with a different slot.
-				// For example: sys-libs/libunwind:7 (funtoo 1.4) to sys-libs/libunwind.
-				// NOTE: In this case the sys-libs/libunwind is injected as candidate
-				//       because is a dependency of another installed package and so,
-				//       the upgrade process doesn't see it as an upgrade.
-				if acandidate.GetPackage().HasProvides() {
-					for _, prov := range acandidate.GetPackage().GetProvides() {
-						if pr, present := s.systemMap.Packages[prov.PackageName()]; present {
-							Debug(fmt.Sprintf("[%s] new package provides and replace the existing %s.",
-								acandidate.GetPackage().PackageName(),
-								pr[0].HumanReadableString()))
-
-							art2rm := &artifact.PackageArtifact{
-								Runtime: pr[0],
-							}
-
-							if !ans2Remove.IsPresent(art2rm) {
-								ans2Remove.Artifacts = append(ans2Remove.Artifacts, art2rm)
-							}
-						}
-					}
-				}
-
 				ans2Install.Artifacts = append(ans2Install.Artifacts, acandidate)
 			}
 
 		}
 
+	}
+
+	// A selected package may replace an installed package through provides
+	// even when it was selected under its own name.
+	// For example, sys-libs/libunwind can replace sys-libs/libunwind:7
+	// (Funtoo 1.4) when another package pulls it in as a new dependency.
+	for _, pack := range []*artifact.ArtifactsPack{ans2Install, ans2Update} {
+		for _, art := range pack.Artifacts {
+
+			p := art.GetPackage()
+
+			for _, prov := range p.GetProvides() {
+
+				if pr, present := s.systemMap.Packages[prov.PackageName()]; present {
+
+					art2rm := &artifact.PackageArtifact{
+						Runtime: pr[0],
+					}
+
+					if !ans2Remove.IsPresent(art2rm) {
+						Debug(fmt.Sprintf("[%s] provides and replace the existing %s.",
+							p.PackageName(), pr[0].HumanReadableString()))
+
+						ans2Remove.Artifacts = append(ans2Remove.Artifacts, art2rm)
+					}
+				}
+			}
+		}
 	}
 
 	// NOTE: At the moment the dependencies to remove for conflicts
@@ -261,6 +247,7 @@ func (s *Solver) Upgrade() (*artifact.ArtifactsPack, *artifact.ArtifactsPack, *a
 // It could be possible that in the next refactor will be joined
 // with the resolvePackage function.
 func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
+
 	// Breaks check cycles
 	if helpers.ContainsElem(&stack, pkgstr) {
 		// POST: this dependency/package is already been elaborated.
@@ -287,29 +274,11 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 		return nil
 	}
 
-	var selectedArts []*artifact.PackageArtifact
-	var err error
-
-	// If the package replace an existing package through provides
-	// could not be present in the availableArtsMap with his
-	// package name. If doesn't exist search for the provided package.
-
-	// Sort all available versions of the selected package.
-	// The first is the major version
-	if s.MapRepos != nil {
-		selectedArts, err = s.availableArtsMap.GetArtifactsByKey(pkgstr)
-		if err != nil {
-			return err
-		}
-		wagon.SortArtifactList4VersionAndRepos(&selectedArts,
-			&s.MapRepos, true)
-	} else {
-		selectedArts, err = s.availableArtsMap.GetSortedArtifactsByKey(pkgstr)
-		if err != nil {
-			return err
-		}
+	selectedArts, err := s.availableArtsMap.GetArtifactsByKey(pkgstr)
+	if err != nil {
+		return err
 	}
-	//pkg2replace = pkgstr
+	wagon.SortArtifactList4UpgradeVersionAndRepos(&selectedArts, s.MapRepos, pkgstr)
 
 	// Retrieve the DefaultPackage of the installed package.
 	dp, ok := s.systemMap.Packages[pkgstr]
@@ -321,7 +290,7 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 	gpI, _ := dp[0].ToGentooPackage()
 	pHash := dp[0].GetComparitionHash()
 
-	foundMatched := false
+	var selectedArt *artifact.PackageArtifact
 	foundEqual := false
 	// The following code is pretty similar to initial upgrades check
 	// but with the mission to validate the result to all other installed
@@ -451,7 +420,7 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 				continue
 			}
 
-			foundMatched = true
+			selectedArt = art
 			break
 
 		} else if val, _ := gpS.Equal(gpI); val {
@@ -478,7 +447,7 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 					continue
 				}
 
-				foundMatched = true
+				selectedArt = art
 				break
 
 			} else {
@@ -530,7 +499,7 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 				continue
 			}
 
-			foundMatched = true
+			selectedArt = art
 			break
 
 		} else {
@@ -542,32 +511,13 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 
 	} // end for selectedArts
 
-	if foundMatched {
-		// TODO: Check if just needed leave the valid candidate.
-
-		firstValid := false
-		validArts := []*artifact.PackageArtifact{}
-		for idx, _ := range selectedArts {
-			art := selectedArts[idx]
-			if _, ok := bannedVersion[art.GetPackage().GetVersion()]; ok {
-				continue
-			}
-			// Add provides on map
-			if !firstValid {
-				p := art.GetPackage()
-				if len(p.Provides) > 0 {
-					for _, prov := range p.Provides {
-						s.providesMap.Add(prov.PackageName(), p)
-					}
-				}
-				firstValid = true
-			}
-			validArts = append(validArts, art)
+	if selectedArt != nil {
+		p := selectedArt.GetPackage()
+		for _, prov := range p.GetProvides() {
+			s.providesMap.Add(prov.PackageName(), p)
 		}
-
-		s.candidatesMap.Artifacts[pkgstr] = validArts
-
-	} // else ignoring package to update.
+		s.candidatesMap.Artifacts[pkgstr] = []*artifact.PackageArtifact{selectedArt}
+	}
 
 	return nil
 }
@@ -806,8 +756,8 @@ func (s *Solver) checkInstalledPackage(p *pkg.DefaultPackage) error {
 	pHash := p.GetComparitionHash()
 
 	// Sort packages for version and repos (on reverse)
-	wagon.SortArtifactList4VersionAndRepos(
-		reposArtifacts, &s.MapRepos, true)
+	wagon.SortArtifactList4UpgradeVersionAndRepos(
+		reposArtifacts, s.MapRepos, p.PackageName())
 
 	// To avoid continue reinstall of the same package version
 	// with different hash on different repository. For a specific

@@ -12,18 +12,23 @@ import (
 
 func SortArtifactList4VersionAndRepos(artsref *[]*artifact.PackageArtifact,
 	rmap *map[string]*WagonRepository, reverse bool) {
+	sortArtifactList4VersionAndRepos(artsref, *rmap, reverse, "")
+}
 
+func SortArtifactList4UpgradeVersionAndRepos(artsref *[]*artifact.PackageArtifact,
+	rmap map[string]*WagonRepository, packageName string) {
+	sortArtifactList4VersionAndRepos(artsref, rmap, true, packageName)
+}
+
+func sortArtifactList4VersionAndRepos(artsref *[]*artifact.PackageArtifact,
+	mapRepos map[string]*WagonRepository, reverse bool, packageName string) {
 	arts := *artsref
-	mapRepos := *rmap
 
 	// Sort packages ordered for version and for repository priority.
 	sort.Slice(arts[:], func(i, j int) bool {
 
-		arti := arts[i]
-		artj := arts[j]
-
-		pi, _ := arti.GetPackage().ToGentooPackage()
-		pj, _ := artj.GetPackage().ToGentooPackage()
+		pi := arts[i].GetPackage()
+		pj := arts[j].GetPackage()
 
 		// NOTE: If i don't find the repository in the
 		//       map i consider a priority with value 100
@@ -37,7 +42,22 @@ func SortArtifactList4VersionAndRepos(artsref *[]*artifact.PackageArtifact,
 			jrprio = r.Identity.Priority
 		}
 
-		sameVersion, _ := pi.Equal(pj)
+		// In an upgrade, compare the versions of the installed atom.
+		// Keep the repository priority of the actual artifacts.
+		if packageName != "" {
+			if prov := pi.GetProvidePackage(packageName); prov != nil &&
+				pi.PackageName() != packageName {
+				pi = prov
+			}
+			if prov := pj.GetProvidePackage(packageName); prov != nil &&
+				pj.PackageName() != packageName {
+				pj = prov
+			}
+		}
+
+		gi, _ := pi.ToGentooPackage()
+		gj, _ := pj.ToGentooPackage()
+		sameVersion, _ := gi.Equal(gj)
 		if sameVersion {
 			if reverse {
 				return irprio > jrprio
@@ -45,7 +65,7 @@ func SortArtifactList4VersionAndRepos(artsref *[]*artifact.PackageArtifact,
 				return irprio < jrprio
 			}
 		} else {
-			ans, _ := pi.LessThan(pj)
+			ans, _ := gi.LessThan(gj)
 			if reverse {
 				return !ans
 			} else {
