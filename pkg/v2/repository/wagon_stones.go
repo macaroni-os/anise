@@ -78,6 +78,8 @@ type Stone struct {
 	Annotations map[string]interface{} `json:"annotations,omitempty" yaml:"annotations,omitempty"`
 	Labels      map[string]string      `json:"labels,omitempty" yaml:"labels,omitempty"`
 	UseFlags    []string               `json:"use_flags,omitempty" yaml:"use_flags,omitempty"`
+	Description string                 `json:"description,omitempty" yaml:"description,omitempty"`
+	Uri         []string               `json:"uri,omitempty" yaml:"uri,omitempty"`
 
 	Provides  []*Stone `json:"provides,omitempty" yaml:"provides,omitempty"`
 	Requires  []*Stone `json:"requires,omitempty" yaml:"requires,omitempty"`
@@ -178,6 +180,11 @@ func NewStone(p *artifact.PackageArtifact, repo string, withFiles, full bool) *S
 			ans.UseFlags = p.Runtime.UseFlags
 		}
 
+		ans.Description = p.Runtime.Description
+		if len(p.Runtime.Uri) > 0 {
+			ans.Uri = p.Runtime.Uri
+		}
+
 		if len(p.Runtime.Provides) > 0 {
 			ans.Provides = []*Stone{}
 
@@ -232,6 +239,10 @@ func (s *Stone) ToPackage() *pkg.DefaultPackage {
 	ans.Category = s.Category
 	ans.License = s.License
 	ans.Repository = s.Repository
+	ans.Description = s.Description
+	if len(s.Uri) > 0 {
+		ans.Uri = s.Uri
+	}
 
 	if s.Provides != nil && len(s.Provides) > 0 {
 		ans.Provides = []*pkg.DefaultPackage{}
