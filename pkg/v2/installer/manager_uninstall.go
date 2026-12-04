@@ -6,6 +6,7 @@ package installer
 
 import (
 	"fmt"
+	"strings"
 
 	. "github.com/macaroni-os/anise/pkg/logger"
 	pkg "github.com/macaroni-os/anise/pkg/package"
@@ -44,6 +45,47 @@ func (m *ArtifactsManager) showPkgs2Remove(list *[]*pkg.DefaultPackage) {
 	}
 }
 
+// findProviders returns the installed packages that provide
+// the package p with a version admitted by the selector.
+func (m *ArtifactsManager) findProviders(p *pkg.DefaultPackage) ([]*pkg.DefaultPackage, error) {
+	ans := []*pkg.DefaultPackage{}
+
+	selector, err := p.ToGentooPackage()
+	if err != nil {
+		return ans, err
+	}
+
+	for _, w := range m.Database.World() {
+		installed, ok := w.(*pkg.DefaultPackage)
+		if !ok {
+			continue
+		}
+
+		for _, prov := range installed.GetProvides() {
+			if !prov.AtomMatches(p) {
+				continue
+			}
+
+			provided, err := prov.ToGentooPackage()
+			if err != nil {
+				return ans, err
+			}
+
+			admitted, err := selector.Admit(provided)
+			if err != nil {
+				return ans, err
+			}
+
+			if admitted {
+				ans = append(ans, installed)
+				break
+			}
+		}
+	}
+
+	return ans, nil
+}
+
 func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, packs ...*pkg.DefaultPackage) error {
 	m.Setup()
 
@@ -53,7 +95,32 @@ func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, p
 
 	// Check if all packages are availables
 	for _, p := range packs {
-		if packs, _ := m.Database.FindPackages(p); len(packs) == 0 {
+		packs, _ := m.Database.FindPackages(p)
+		if len(packs) == 0 {
+			// POST: Check if the package is provided by
+			//       an installed package.
+			// TODO: Review the provides map of the bolt database.
+			providers, err := m.findProviders(p)
+			if err != nil {
+				return err
+			}
+
+			if len(providers) > 1 {
+				names := []string{}
+				for _, prov := range providers {
+					names = append(names, prov.HumanReadableString())
+				}
+				return fmt.Errorf(
+					"Package %s is provided by multiple packages: %s",
+					p.HumanReadableString(), strings.Join(names, ", "))
+			} else if len(providers) == 1 {
+				InfoC(fmt.Sprintf(":mag: Package %s is provided by %s.",
+					p.HumanReadableString(), providers[0].HumanReadableString()))
+				packs = pkg.Packages{providers[0]}
+			}
+		}
+
+		if len(packs) == 0 {
 			if opts.Force {
 				Warning(fmt.Sprintf(
 					"Package %s not found in the system", p.HumanReadableString(),
