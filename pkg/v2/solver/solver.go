@@ -559,7 +559,7 @@ func (s *Solver) Install(pkgsref *[]*pkg.DefaultPackage) (*artifact.ArtifactsPac
 		err := wr.ReadWagonIdentify(repobasedir)
 		if err != nil {
 			return nil, nil, fmt.Errorf(
-				"Error on read repository identity file: %s", err.Error(),
+				"error on read repository identity file: %s", err.Error(),
 			)
 		}
 
@@ -760,11 +760,16 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 			continue
 		}
 
-		ss := append(stack, art.GetPackage().PackageName())
-		// Check and in queue all package dependencies
-		admittedDeps, err := s.processArtefactDeps(art, ss)
-		if err != nil {
-			return err
+		var admittedDeps bool
+		if s.Opts.NoDeps {
+			admittedDeps = true
+		} else {
+			ss := append(stack, art.GetPackage().PackageName())
+			// Check and in queue all package dependencies
+			admittedDeps, err = s.processArtefactDeps(art, ss)
+			if err != nil {
+				return err
+			}
 		}
 
 		if !admittedDeps {
