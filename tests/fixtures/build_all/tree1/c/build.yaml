@@ -1,0 +1,6 @@
+requires:
+- category: "test"
+  name: "a"
+  version: ">=0"
+steps:
+  - echo c-1.0 > /c
