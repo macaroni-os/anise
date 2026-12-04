@@ -838,7 +838,7 @@ func (d *Dockerv3) ExportImage(art *artifact.PackageArtifact,
 
 	err = tarformers.RunTaskBridge(spec, specWriter)
 	if err != nil {
-		return fmt.Errorf("failed process container tarball :" + err.Error())
+		return fmt.Errorf("failed process container tarball: %s", err.Error())
 	}
 
 	err = dockerCmd.Wait()

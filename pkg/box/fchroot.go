@@ -120,7 +120,7 @@ func (f *FchrootBox) Exec() error {
 		":high-speed_train: Exiting [%d]", res))
 
 	if res != 0 {
-		return fmt.Errorf("command exiting with", res)
+		return fmt.Errorf("command exiting with %d", res)
 	}
 
 	return nil
@@ -129,7 +129,7 @@ func (f *FchrootBox) Exec() error {
 func (f *FchrootBox) Run() error {
 
 	if !fileHelper.Exists(f.Root) {
-		return fmt.Errorf(f.Root + " does not exist")
+		return fmt.Errorf("%s does not exist", f.Root)
 	}
 
 	// Fchroot requires the path /proc, /sys and /dev
