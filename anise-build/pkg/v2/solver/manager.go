@@ -6,11 +6,14 @@ package solver
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/macaroni-os/anise/anise-build/pkg/v2/backend"
 	cfg "github.com/macaroni-os/anise/pkg/config"
 	fhelpers "github.com/macaroni-os/anise/pkg/helpers/file"
 	. "github.com/macaroni-os/anise/pkg/logger"
+	pkg "github.com/macaroni-os/anise/pkg/package"
 	"github.com/macaroni-os/anise/pkg/v2/compiler/types/artifact"
 	"github.com/macaroni-os/anise/pkg/v2/compiler/types/options"
 	"github.com/macaroni-os/anise/pkg/v2/render"
@@ -78,16 +81,79 @@ func (bm *BuildManager) PrepareSolver(stype string,
 	return nil
 }
 
-func (bm *BuildManager) BuildPretend(selectors []string) (*artifact.ArtifactsPack, error) {
-	ans := artifact.NewArtifactsPack()
-	apMap := artifact.NewArtifactsMap()
+// resolveSelectors resolves the selectors strings in DefaultPackage objects.
+func (bm *BuildManager) resolveSelectors(selectors []string) ([]*pkg.DefaultPackage, error) {
+	ans := []*pkg.DefaultPackage{}
 
 	for _, selector := range selectors {
-		// Resolve the selector string in DefaultPackage object
 		pkgSelector, err := bm.Solver.GetForestGuard().ResolveSelector(selector)
 		if err != nil {
 			return ans, err
 		}
+		ans = append(ans, pkgSelector)
+	}
+
+	return ans, nil
+}
+
+// getFirstTreePackages returns all the packages and versions available
+// in the first tree. The packages of the other trees are ignored.
+func (bm *BuildManager) getFirstTreePackages() ([]*pkg.DefaultPackage, error) {
+	ans := []*pkg.DefaultPackage{}
+
+	trees := bm.Solver.GetForestGuard().GetTrees()
+	if len(trees) == 0 {
+		return ans, fmt.Errorf("no trees available")
+	}
+
+	// Sort the packages to have always the same order.
+	names := []string{}
+	for name := range trees[0].Map {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		cat, pname, _ := strings.Cut(name, "/")
+		for _, v := range trees[0].Map[name] {
+			// Using the exact version of the first tree.
+			ans = append(ans, &pkg.DefaultPackage{
+				Name:     pname,
+				Category: cat,
+				Version:  v.Version,
+				Uri:      make([]string, 0),
+			})
+		}
+	}
+
+	return ans, nil
+}
+
+func (bm *BuildManager) BuildPretend(selectors []string) (*artifact.ArtifactsPack, error) {
+	pkgs, err := bm.resolveSelectors(selectors)
+	if err != nil {
+		return artifact.NewArtifactsPack(), err
+	}
+
+	return bm.BuildPretendPackages(pkgs)
+}
+
+// BuildPretendAll returns the packages to build for all
+// the packages of the first tree.
+func (bm *BuildManager) BuildPretendAll() (*artifact.ArtifactsPack, error) {
+	pkgs, err := bm.getFirstTreePackages()
+	if err != nil {
+		return artifact.NewArtifactsPack(), err
+	}
+
+	return bm.BuildPretendPackages(pkgs)
+}
+
+func (bm *BuildManager) BuildPretendPackages(pkgs []*pkg.DefaultPackage) (*artifact.ArtifactsPack, error) {
+	ans := artifact.NewArtifactsPack()
+	apMap := artifact.NewArtifactsMap()
+
+	for _, pkgSelector := range pkgs {
 
 		// Retrieve the packages selected and their dependencies
 		singlePack, err := bm.Solver.ResolvePackage(pkgSelector)
@@ -119,6 +185,32 @@ func (bm *BuildManager) Build(
 	destination string,
 	opts *options.Compiler) (*artifact.ArtifactsPack, error) {
 
+	pkgs, err := bm.resolveSelectors(selectors)
+	if err != nil {
+		return artifact.NewArtifactsPack(), err
+	}
+
+	return bm.BuildPackages(pkgs, destination, opts)
+}
+
+// BuildAll builds all the packages of the first tree.
+func (bm *BuildManager) BuildAll(
+	destination string,
+	opts *options.Compiler) (*artifact.ArtifactsPack, error) {
+
+	pkgs, err := bm.getFirstTreePackages()
+	if err != nil {
+		return artifact.NewArtifactsPack(), err
+	}
+
+	return bm.BuildPackages(pkgs, destination, opts)
+}
+
+func (bm *BuildManager) BuildPackages(
+	pkgs []*pkg.DefaultPackage,
+	destination string,
+	opts *options.Compiler) (*artifact.ArtifactsPack, error) {
+
 	ans := artifact.NewArtifactsPack()
 	tasksMap := make(map[string]*PackageTask, 0)
 	tasksKeys := []string{}
@@ -130,14 +222,7 @@ func (bm *BuildManager) Build(
 
 	// Retrieve the packages candidates for build (without deps) from
 	// selectors
-	for _, selector := range selectors {
-		// Resolve the selector string in DefaultPackage object
-		pkgSelector, err := bm.Solver.GetForestGuard().ResolveSelector(
-			selector,
-		)
-		if err != nil {
-			return ans, err
-		}
+	for _, pkgSelector := range pkgs {
 
 		InfoC(Bold(fmt.Sprintf(":eyes: Resolving selector...               %s",
 			pkgSelector.HumanReadableString())))

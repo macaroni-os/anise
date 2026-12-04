@@ -31,9 +31,9 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 
 		$ anise-build build utils/busybox utils/yq ...
 
-	Builds all packages
+	Builds all packages of the first tree (the other trees are used only for the dependencies)
 
-		$ anise-build build --all
+		$ anise-build build --all -t tree1 -t tree2
 
 	Build package without dependencies (needs the images already in the host, or either need to be available online):
 
@@ -76,6 +76,11 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 			if onlydeps && onlyTarget {
 				Fatal("The options --onlydeps and --only-target-package are mutually exclusive.")
 			}
+
+			all := config.Viper.GetBool("all")
+			if all && len(args) > 0 {
+				Fatal("The option --all can't be used with packages selectors.")
+			}
 		},
 		Run: func(cmd *cobra.Command, args []string) {
 			var err error
@@ -91,7 +96,7 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 			concurrency := config.GetGeneral().Concurrency
 			backendType := config.Viper.GetString("backend")
 			privileged := config.Viper.GetBool("privileged")
-			//all := config.Viper.GetBool("all")
+			all := config.Viper.GetBool("all")
 			compressionType := config.Viper.GetString("compression")
 			imageRepository := config.Viper.GetString("image-repository")
 			//wait := config.Viper.GetBool("wait")
@@ -131,7 +136,11 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 			var candidates *artifact.ArtifactsPack
 
 			if pretend {
-				candidates, err = buildManager.BuildPretend(args)
+				if all {
+					candidates, err = buildManager.BuildPretendAll()
+				} else {
+					candidates, err = buildManager.BuildPretend(args)
+				}
 				if err != nil {
 					Fatal(err)
 				}
@@ -152,7 +161,11 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 					options.WithBackendType(backendType),
 				)
 
-				candidates, err = buildManager.Build(args, dst, buildOpts)
+				if all {
+					candidates, err = buildManager.BuildAll(dst, buildOpts)
+				} else {
+					candidates, err = buildManager.Build(args, dst, buildOpts)
+				}
 				if err != nil {
 					Fatal(err)
 				}
@@ -230,7 +243,7 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 
 	flags.String("backend", "docker", "backend used (docker,img)")
 	flags.Bool("privileged", true, "Privileged (Keep permissions)")
-	flags.Bool("all", false, "Build all packages in the tree")
+	flags.Bool("all", false, "Build all packages of the first tree")
 	flags.StringSlice("values", []string{}, "Build values file to interpolate with each package")
 	flags.StringSlice("default-values", []string{},
 		"Build default values file to interpolate with each package")
