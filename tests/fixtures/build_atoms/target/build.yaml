@@ -1,0 +1,55 @@
+{{- if .Values.image }}
+image: {{ .Values.image }}
+{{- end }}
+{{- if .Values.with_requires }}
+requires:
+  - category: test
+    name: atoms-base
+    version: "1.0"
+{{- end }}
+{{- if .Values.with_copy }}
+copy:
+  - image: alpine
+    source: /etc/alpine-release
+    destination: /atom-fixture/shared
+  - image: alpine
+    source: /etc/alpine-release
+    destination: /atom-fixture/copied
+{{- end }}
+
+atoms:
+  - repository: atoms-explicit
+    type: disk
+    urls: ["/repo"]
+    artefacts:
+      - category: test
+        name: atom-first
+        version: ">=0"
+    mask_rules: ["=test/atom-first-2.0"]
+    spec:
+      ignore_files:
+        - /atom-fixture/fallback
+        - /atom-fixture/base-only
+      rename:
+        - source: atom-fixture/rename-source
+          dest: atom-fixture/renamed
+  - repository: atoms-configured
+    artefacts:
+      - category: test
+        name: atom-second
+        version: "1.0"
+
+{{- if .Values.run_shell }}
+env:
+  - ATOMS_TEST=from-spec
+prelude:
+  - test -z "${BASE_TEST:-}"
+  - test "$(cat /atom-fixture/shared)" = first
+  - echo "$ATOMS_TEST" > /atom-fixture/prelude
+steps:
+  - test "$(cat /atom-fixture/prelude)" = from-spec
+  - echo done > /atom-fixture/steps
+{{- end }}
+
+includes:
+  - /atom-fixture/

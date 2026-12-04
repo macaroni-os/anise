@@ -1,0 +1,5 @@
+image: alpine
+steps:
+  - mkdir -p /atom-fixture
+  - echo base > /atom-fixture/shared
+  - echo base > /atom-fixture/base-only
