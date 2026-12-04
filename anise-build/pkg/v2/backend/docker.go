@@ -114,6 +114,12 @@ func (d *Dockerv3) GenerateBuildImageHash(art *artifact.PackageArtifact,
 	if len(art.CompileSpec.Image) > 0 {
 		psha.Write([]byte(art.CompileSpec.Image))
 	}
+	if len(art.CompileSpec.Atoms) > 0 {
+		err = d.writeAtomsHash(psha, art.CompileSpec)
+		if err != nil {
+			return err
+		}
+	}
 
 	var h []byte = psha.Sum(nil)
 
@@ -194,6 +200,14 @@ func (d *Dockerv3) GenerateFinalImageHash(art *artifact.PackageArtifact,
 			psha.Write([]byte(art.CompileSpec.Excludes[i]))
 		}
 	}
+	if len(art.CompileSpec.Atoms) > 0 {
+		// The atoms are resolved by CreateBuildImage with the
+		// selected versions before the final image hash generation.
+		err = d.writeAtomsHash(psha, art.CompileSpec)
+		if err != nil {
+			return err
+		}
+	}
 
 	var h []byte = psha.Sum(nil)
 
@@ -201,9 +215,11 @@ func (d *Dockerv3) GenerateFinalImageHash(art *artifact.PackageArtifact,
 	return nil
 }
 
-func (d *Dockerv3) createBuildDockerfile(art *artifact.PackageArtifact,
+// createBuildDockerSteps returns the docker steps of the base image,
+// the requires and the copy of the build image.
+func (d *Dockerv3) createBuildDockerSteps(art *artifact.PackageArtifact,
 	solution *artifact.ArtifactsPack,
-	opts *options.Compiler, dockerFile string) error {
+	opts *options.Compiler) (string, error) {
 
 	dockerSteps := ""
 
@@ -227,7 +243,7 @@ func (d *Dockerv3) createBuildDockerfile(art *artifact.PackageArtifact,
 			// all hashes.
 			deps, err := solutionMap.GetArtifactsByKey(art.PackageName())
 			if err != nil {
-				return err
+				return "", err
 			}
 
 			if idx == 0 && dockerSteps == "" {
@@ -244,6 +260,12 @@ func (d *Dockerv3) createBuildDockerfile(art *artifact.PackageArtifact,
 
 	}
 
+	if dockerSteps == "" {
+
+		dockerSteps = "FROM scratch"
+
+	}
+
 	if art.CompileSpec.Copy != nil && len(art.CompileSpec.Copy) > 0 {
 
 		solutionMap := solution.ToMap()
@@ -256,7 +278,7 @@ func (d *Dockerv3) createBuildDockerfile(art *artifact.PackageArtifact,
 				// all hashes.
 				deps, err := solutionMap.GetArtifactsByKey(cf.Package.PackageName())
 				if err != nil {
-					return err
+					return "", err
 				}
 
 				dockerSteps += "\n" +
@@ -277,10 +299,26 @@ func (d *Dockerv3) createBuildDockerfile(art *artifact.PackageArtifact,
 
 	}
 
-	if dockerSteps == "" {
+	return dockerSteps, nil
+}
 
-		dockerSteps = "FROM scratch"
+func (d *Dockerv3) createBuildDockerfile(art *artifact.PackageArtifact,
+	solution *artifact.ArtifactsPack,
+	opts *options.Compiler, dockerFile string) error {
 
+	var dockerSteps string
+	var err error
+
+	if len(art.CompileSpec.Atoms) > 0 {
+		// POST: The atoms image contains the rootfs of the base
+		//       image, the requires, the copy and the atoms files.
+		dockerSteps = fmt.Sprintf("FROM %s:atoms-%s",
+			opts.PushImageRepository, art.BuildImageHash)
+	} else {
+		dockerSteps, err = d.createBuildDockerSteps(art, solution, opts)
+		if err != nil {
+			return err
+		}
 	}
 
 	dockerSteps += "\n" +
@@ -340,6 +378,34 @@ func (d *Dockerv3) CreateBuildImage(art *artifact.PackageArtifact,
 	solution *artifact.ArtifactsPack,
 	opts *options.Compiler) error {
 
+	// Build staging directory
+	buildPkgdir := filepath.Join(builddir,
+		art.GetPackage().HumanReadableString())
+	workdir := filepath.Join(buildPkgdir, "workdir")
+
+	// Create package build directory
+	err := fhelpers.EnsureDir(buildPkgdir + "/")
+	if err != nil {
+		return err
+	}
+
+	// Fetch and resolve the atoms before the hash generation.
+	// The selectors of the atoms are replaced with the selected
+	// versions used to generate the hash of the build image.
+	var atomsRepos []*atomsRepository
+	if len(art.CompileSpec.Atoms) > 0 {
+		atomsdir := filepath.Join(buildPkgdir, "atoms")
+		err = fhelpers.EnsureDir(atomsdir + "/")
+		if err != nil {
+			return err
+		}
+
+		atomsRepos, err = d.resolveAtoms(art.CompileSpec, atomsdir)
+		if err != nil {
+			return err
+		}
+	}
+
 	// Using artefacts package thin to build the package Thin with
 	// the selected version from the solution and generate
 	// the hashing of the build image.
@@ -362,17 +428,6 @@ func (d *Dockerv3) CreateBuildImage(art *artifact.PackageArtifact,
 		":factory: Building image %s for %s",
 		remoteBuildertaggedImage,
 		art.GetPackage().HumanReadableString()))
-
-	// Build staging directory
-	buildPkgdir := filepath.Join(builddir,
-		art.GetPackage().HumanReadableString())
-	workdir := filepath.Join(buildPkgdir, "workdir")
-
-	// Create package build directory
-	err = fhelpers.EnsureDir(buildPkgdir + "/")
-	if err != nil {
-		return err
-	}
 
 	// Copy the working directory on staging dir
 	err = fhelpers.CopyDir(art.Path, workdir)
@@ -419,6 +474,13 @@ func (d *Dockerv3) CreateBuildImage(art *artifact.PackageArtifact,
 	}
 
 	if buildImage {
+		if len(art.CompileSpec.Atoms) > 0 {
+			err = d.createAtomsImage(art, workdir, solution, opts, atomsRepos)
+			if err != nil {
+				return err
+			}
+		}
+
 		err = d.BuildImage(art, opts,
 			workdir, dockerFile, remoteBuildertaggedImage)
 		if err != nil {

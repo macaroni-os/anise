@@ -27,6 +27,7 @@ const (
 )
 
 type DockerClient struct {
+	Config     *config.AniseConfig
 	Repository *config.AniseRepository
 	auth       *registry.AuthConfig
 }
@@ -37,7 +38,7 @@ func NewDockerClient(r *config.AniseRepository) *DockerClient {
 	dat, _ := json.Marshal(r.Authentication)
 	json.Unmarshal(dat, auth)
 
-	return &DockerClient{Repository: r, auth: auth}
+	return &DockerClient{Config: config.AniseCfg, Repository: r, auth: auth}
 }
 
 func (c *DockerClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) error {
@@ -50,10 +51,10 @@ func (c *DockerClient) DownloadArtifact(a *artifact.PackageArtifact, msg string)
 
 	var resultingArtifact *artifact.PackageArtifact
 	artifactName := path.Base(a.Path)
-	cacheFile := filepath.Join(config.AniseCfg.GetSystem().GetSystemPkgsCacheDirPath(), artifactName)
+	cacheFile := filepath.Join(c.Config.GetSystem().GetSystemPkgsCacheDirPath(), artifactName)
 	Debug("Cache file", cacheFile)
 	if err := fileHelper.EnsureDir(cacheFile); err != nil {
-		return errors.Wrapf(err, "could not create cache folder %s for %s", config.AniseCfg.GetSystem().GetSystemPkgsCacheDirPath(), cacheFile)
+		return errors.Wrapf(err, "could not create cache folder %s for %s", c.Config.GetSystem().GetSystemPkgsCacheDirPath(), cacheFile)
 	}
 	ok := false
 
@@ -69,10 +70,11 @@ func (c *DockerClient) DownloadArtifact(a *artifact.PackageArtifact, msg string)
 		Debug("Cache hit for artifact", artifactName)
 		resultingArtifact = a
 		resultingArtifact.Path = cacheFile
+		resultingArtifact.CachePath = cacheFile
 		resultingArtifact.Checksums = artifact.Checksums{}
 	} else {
 
-		temp, err = config.AniseCfg.GetSystem().TempDir("tree")
+		temp, err = c.Config.GetSystem().TempDir("tree")
 		if err != nil {
 			return err
 		}
@@ -83,7 +85,7 @@ func (c *DockerClient) DownloadArtifact(a *artifact.PackageArtifact, msg string)
 			imageName := fmt.Sprintf("%s:%s", uri, a.CompileSpec.GetPackage().ImageID())
 			Info("Downloading image", imageName)
 
-			contentstore, err := config.AniseCfg.GetSystem().TempDir("contentstore")
+			contentstore, err := c.Config.GetSystem().TempDir("contentstore")
 			if err != nil {
 				Warning("Cannot create contentstore", err.Error())
 				continue
@@ -133,18 +135,18 @@ func (c *DockerClient) DownloadFile(name string) (string, error) {
 	// Files should be in URI/repository:<file>
 	ok := false
 
-	temp, err = config.AniseCfg.GetSystem().TempDir("tree")
+	temp, err = c.Config.GetSystem().TempDir("tree")
 	if err != nil {
 		return "", err
 	}
 
 	for _, uri := range c.Repository.Urls {
-		file, err = config.AniseCfg.GetSystem().TempFile("DockerClient")
+		file, err = c.Config.GetSystem().TempFile("DockerClient")
 		if err != nil {
 			continue
 		}
 
-		contentstore, err = config.AniseCfg.GetSystem().TempDir("contentstore")
+		contentstore, err = c.Config.GetSystem().TempDir("contentstore")
 		if err != nil {
 			Warning("Cannot create contentstore", err.Error())
 			continue

@@ -34,6 +34,8 @@ type BackendCompiler interface {
 	GenerateBuildImageHash(art *artifact.PackageArtifact,
 		pthin *pkg.PackageThin, solution *artifact.ArtifactsPack,
 		opts *options.Compiler) error
+
+	ResolveAtoms(art *artifact.PackageArtifact, builddir string) error
 }
 
 func NewBackend(s string, c *cfg.AniseConfig) (BackendCompiler, error) {

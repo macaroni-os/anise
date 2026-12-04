@@ -68,6 +68,7 @@ func (s *SearcherSimple) searchOnRepoRoutine(
 
 	repobasedir := s.Config.GetSystem().GetRepoDatabaseDirPath(repo.Name)
 	r := NewWagonRepository(repo)
+	r.Config = s.Config
 	err := r.ReadWagonIdentify(repobasedir)
 	if err != nil {
 
@@ -124,6 +125,7 @@ func (s *SearcherSimple) SearchArtifactsOnRepo(name string, searchOpts *StonesSe
 	ans := []*art.PackageArtifact{}
 	repobasedir := s.Config.GetSystem().GetRepoDatabaseDirPath(repo.Name)
 	r := NewWagonRepository(repo)
+	r.Config = s.Config
 	err = r.ReadWagonIdentify(repobasedir)
 	if err != nil {
 		Warning("Error on read repository identity file: " + err.Error())

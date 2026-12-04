@@ -45,19 +45,21 @@ type Client interface {
 }
 
 type WagonRepository struct {
+	Config   *config.AniseConfig
 	Identity *WagonIdentity
 	Stones   *WagonStones
 }
 
 func NewWagonRepository(l *config.AniseRepository) *WagonRepository {
 	return &WagonRepository{
+		Config:   config.AniseCfg,
 		Identity: NewWagonIdentify(l),
 		Stones:   NewWagonStones(),
 	}
 }
 
 func (w *WagonRepository) SearchStones(opts *StonesSearchOpts, m *mask.PackagesMaskManager) (*[]*Stone, error) {
-	repobasedir := config.AniseCfg.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
+	repobasedir := w.Config.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
 	return w.Stones.Search(opts, w.Identity.Name, repobasedir, m)
 }
 
@@ -75,7 +77,7 @@ func (w *WagonRepository) SearchStonesFromCatalog(opts *StonesSearchOpts) (*[]*S
 }
 
 func (w *WagonRepository) SearchArtifacts(opts *StonesSearchOpts, m *mask.PackagesMaskManager) (*[]*artifact.PackageArtifact, error) {
-	repobasedir := config.AniseCfg.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
+	repobasedir := w.Config.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
 	return w.Stones.SearchArtifacts(opts, w.Identity.Name, repobasedir, m)
 }
 
@@ -150,7 +152,7 @@ func (w *WagonRepository) ClearCatalog() {
 //
 // If force is true the download of the meta and tree files are done always.
 func (w *WagonRepository) Sync(force bool) error {
-	repobasedir := config.AniseCfg.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
+	repobasedir := w.Config.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
 	return w.SyncTo(repobasedir, force)
 }
 
@@ -445,11 +447,17 @@ func (w *WagonRepository) GetMetaPath(repobasedir string) string {
 func (w *WagonRepository) Client() Client {
 	switch w.Identity.GetType() {
 	case DiskRepositoryType:
-		return client.NewLocalClient(w.Identity.AniseRepository)
+		c := client.NewLocalClient(w.Identity.AniseRepository)
+		c.Config = w.Config
+		return c
 	case HttpRepositoryType:
-		return client.NewHttpClient(w.Identity.AniseRepository)
+		c := client.NewHttpClient(w.Identity.AniseRepository)
+		c.Config = w.Config
+		return c
 	case DockerRepositoryType:
-		return client.NewDockerClient(w.Identity.AniseRepository)
+		c := client.NewDockerClient(w.Identity.AniseRepository)
+		c.Config = w.Config
+		return c
 	}
 	return nil
 }

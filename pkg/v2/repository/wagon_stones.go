@@ -488,8 +488,22 @@ func (s *WagonStones) analyzePackageDir(
 			if len(art.Runtime.Provides) > 0 {
 				for _, prov := range art.Runtime.Provides {
 					if prov.AtomMatches(opts.Packages[idx]) {
-						match = true
-						break
+						selector, err := opts.Packages[idx].ToGentooPackage()
+						if err != nil {
+							return nil, err
+						}
+						provided, err := prov.ToGentooPackage()
+						if err != nil {
+							return nil, err
+						}
+						admitted, err := selector.Admit(provided)
+						if err != nil {
+							return nil, err
+						}
+						if admitted {
+							match = true
+							break
+						}
 					}
 				}
 			}

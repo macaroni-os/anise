@@ -28,15 +28,20 @@ import (
 )
 
 type HttpClient struct {
+	Config     *config.AniseConfig
 	Repository *config.AniseRepository
 }
 
 func NewHttpClient(r *config.AniseRepository) *HttpClient {
-	return &HttpClient{Repository: r}
+	return &HttpClient{Config: config.AniseCfg, Repository: r}
 }
 
 func NewGrabClient() *grab.Client {
-	httpTimeout := config.AniseCfg.GetGeneral().ClientTimeout
+	return newGrabClient(config.AniseCfg)
+}
+
+func newGrabClient(cfg *config.AniseConfig) *grab.Client {
+	httpTimeout := cfg.GetGeneral().ClientTimeout
 	timeout := os.Getenv("HTTP_TIMEOUT")
 	if timeout != "" {
 		timeoutI, err := strconv.Atoi(timeout)
@@ -71,7 +76,7 @@ func (c *HttpClient) PrepareReq(dst, url string) (*grab.Request, error) {
 
 	// TODO: Workaround for CDN77 object-store resource
 	//       Need a better solution.
-	if config.AniseCfg.GetGeneral().ClientEncodeURL {
+	if c.Config.GetGeneral().ClientEncodeURL {
 		url = strings.ReplaceAll(url, "+", "%2B")
 	}
 
@@ -104,7 +109,7 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 
 	artifactName := path.Base(a.Path)
 	cacheFile := filepath.Join(
-		config.AniseCfg.GetSystem().GetSystemPkgsCacheDirPath(),
+		c.Config.GetSystem().GetSystemPkgsCacheDirPath(),
 		artifactName,
 	)
 	ok := false
@@ -114,13 +119,13 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 		Debug("Use artifact", artifactName, "from cache.")
 	} else {
 
-		temp, err = config.AniseCfg.GetSystem().TempDir("tree")
+		temp, err = c.Config.GetSystem().TempDir("tree")
 		if err != nil {
 			return err
 		}
 		defer os.RemoveAll(temp)
 
-		client := NewGrabClient()
+		client := newGrabClient(c.Config)
 
 		for _, uri := range c.Repository.Urls {
 			Debug("Downloading artifact", artifactName, "from", uri)
@@ -146,7 +151,7 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 					))),
 				//filepath.Base(resp.Request.HTTPRequest.URL.RequestURI()))),
 				//progressbar.OptionSetRenderBlankState(true),
-				progressbar.OptionEnableColorCodes(config.AniseCfg.GetLogging().Color),
+				progressbar.OptionEnableColorCodes(c.Config.GetLogging().Color),
 				progressbar.OptionClearOnFinish(),
 				progressbar.OptionShowBytes(true),
 				progressbar.OptionShowCount(),
@@ -227,16 +232,16 @@ func (c *HttpClient) DownloadFile(name string) (string, error) {
 
 	ok := false
 
-	temp, err = config.AniseCfg.GetSystem().TempDir("tree")
+	temp, err = c.Config.GetSystem().TempDir("tree")
 	if err != nil {
 		return "", err
 	}
 
-	client := NewGrabClient()
+	client := newGrabClient(c.Config)
 
 	for _, uri := range c.Repository.Urls {
 
-		file, err = config.AniseCfg.GetSystem().TempFile("HttpClient")
+		file, err = c.Config.GetSystem().TempFile("HttpClient")
 		if err != nil {
 			continue
 		}

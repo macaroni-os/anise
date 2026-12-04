@@ -97,6 +97,14 @@ func NewTreeImageCommand(config *AniseConfig) *cobra.Command {
 			if err != nil {
 				Fatal(err)
 			}
+			// Create the build directory used to fetch
+			// and resolve the atoms of the packages.
+			builddir, err := config.GetSystem().TempDir("tree-images")
+			if err != nil {
+				Fatal(err)
+			}
+			defer os.RemoveAll(builddir)
+
 			// Create the backend bridge
 			withDeps := true
 			results = TreeResults{}
@@ -105,6 +113,13 @@ func NewTreeImageCommand(config *AniseConfig) *cobra.Command {
 			// Generate final image name for every candidate
 			for idx := range candidates.Artifacts {
 				pThin, err := candidates.Artifacts[idx].ToPackageThin(withDeps, solutionMap)
+				if err != nil {
+					Fatal(err)
+				}
+
+				// Resolve the atoms to generate the hash
+				// with the selected versions.
+				err = backendService.ResolveAtoms(candidates.Artifacts[idx], builddir)
 				if err != nil {
 					Fatal(err)
 				}

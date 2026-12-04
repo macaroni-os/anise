@@ -16,11 +16,12 @@ import (
 )
 
 type LocalClient struct {
+	Config     *config.AniseConfig
 	Repository *config.AniseRepository
 }
 
 func NewLocalClient(r *config.AniseRepository) *LocalClient {
-	return &LocalClient{Repository: r}
+	return &LocalClient{Config: config.AniseCfg, Repository: r}
 }
 
 func (c *LocalClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) error {
@@ -28,10 +29,10 @@ func (c *LocalClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) 
 
 	rootfs := ""
 	artifactName := path.Base(a.Path)
-	cacheFile := filepath.Join(config.AniseCfg.GetSystem().GetSystemPkgsCacheDirPath(), artifactName)
+	cacheFile := filepath.Join(c.Config.GetSystem().GetSystemPkgsCacheDirPath(), artifactName)
 
-	if !config.AniseCfg.ConfigFromHost {
-		rootfs, err = config.AniseCfg.GetSystem().GetRootFsAbs()
+	if !c.Config.ConfigFromHost {
+		rootfs, err = c.Config.GetSystem().GetRootFsAbs()
 		if err != nil {
 			return err
 		}
@@ -72,8 +73,8 @@ func (c *LocalClient) DownloadFile(name string) (string, error) {
 
 	rootfs := ""
 
-	if !config.AniseCfg.ConfigFromHost {
-		rootfs, err = config.AniseCfg.GetSystem().GetRootFsAbs()
+	if !c.Config.ConfigFromHost {
+		rootfs, err = c.Config.GetSystem().GetRootFsAbs()
 		if err != nil {
 			return "", err
 		}
@@ -85,7 +86,7 @@ func (c *LocalClient) DownloadFile(name string) (string, error) {
 		uri = filepath.Join(rootfs, uri)
 
 		Debug("Downloading file", name, "from", uri)
-		file, err = config.AniseCfg.GetSystem().TempFile("localclient")
+		file, err = c.Config.GetSystem().TempFile("localclient")
 		if err != nil {
 			continue
 		}
