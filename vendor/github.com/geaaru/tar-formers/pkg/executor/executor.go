@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -213,6 +214,11 @@ func (t *TarFormers) RunTaskBridge(in, out *specs.SpecFile) error {
 
 func (t *TarFormers) HandlerTarBridgeFlow(
 	tarReader *tar.Reader, tarWriter *tar.Writer) error {
+	return t.handleTarBridgeFlow(tarReader, tarWriter, nil)
+}
+
+func (t *TarFormers) handleTarBridgeFlow(
+	tarReader *tar.Reader, tarWriter *tar.Writer, seen map[string]bool) error {
 	var ans error = nil
 
 	for {
@@ -328,6 +334,15 @@ func (t *TarFormers) HandlerTarBridgeFlow(
 		if t.TaskWriter.IsPath2Skip(name) {
 			t.Logger.Debug(fmt.Sprintf("File %s skipped by writer.", name))
 			continue
+		}
+
+		if seen != nil {
+			key := path.Clean(name)
+			if seen[key] {
+				t.Logger.Debug(fmt.Sprintf("File %s already written by bridge.", name))
+				continue
+			}
+			seen[key] = true
 		}
 
 		t.Logger.Debug(fmt.Sprintf("Processing file %s -> %s of type %d",

@@ -103,6 +103,8 @@ func (s *SpecFile) IsFileTriggered(path string) bool {
 func (s *SpecFile) Prepare() error {
 	// Creating map to speedup research
 	s.mapModifier = make(map[string]bool, 0)
+	// Reset compiled patterns before preparing a reused spec.
+	s.ignoreRegexes = s.ignoreRegexes[:0]
 
 	if len(s.TriggeredFiles) > 0 {
 		for _, f := range s.TriggeredFiles {
