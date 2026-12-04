@@ -16,6 +16,8 @@ type BuildSolverOpts struct {
 	IgnoreConflicts bool
 	Force           bool
 	NoDeps          bool
+	// Build only the dependencies of the target packages.
+	OnlyDeps bool
 }
 
 type BuildSolverType int
@@ -35,6 +37,7 @@ func NewBuildSolverOpts() *BuildSolverOpts {
 		IgnoreConflicts: false,
 		Force:           false,
 		NoDeps:          false,
+		OnlyDeps:        false,
 	}
 }
 

@@ -23,12 +23,14 @@ type BuildManager struct {
 	Config *cfg.AniseConfig
 
 	Solver BuilderSolver
+	Opts   *BuildSolverOpts
 }
 
 func NewBuildManager(c *cfg.AniseConfig) *BuildManager {
 	return &BuildManager{
 		Config: c,
 		Solver: nil,
+		Opts:   nil,
 	}
 }
 
@@ -42,6 +44,7 @@ func (bm *BuildManager) PrepareSolver(stype string,
 
 	s := NewBuildSolverImplementation(stype, bm.Config, opts)
 	bm.Solver = *s
+	bm.Opts = opts
 
 	// Load the index file
 	forestGuard := tree.NewForestGuard(bm.Config)
@@ -94,6 +97,11 @@ func (bm *BuildManager) BuildPretend(selectors []string) (*artifact.ArtifactsPac
 
 		// Add only packages not yet injected
 		for _, part := range singlePack.Artifacts {
+			if bm.isOnlyDeps() && part.GetPackage().AtomMatches(pkgSelector) {
+				// POST: Skipping the target package.
+				continue
+			}
+
 			_, missed := apMap.MatchVersion(part)
 			if missed != nil {
 				apMap.Add(part)
@@ -204,6 +212,11 @@ func (bm *BuildManager) Build(
 
 		// Load solution artefacts on ans if not already elaborated
 		for _, p := range ptask.Solution.Artifacts {
+			if bm.isOnlyDeps() && ptask.Artifact.GetPackage().AtomMatches(p.GetPackage()) {
+				// POST: Skipping the target package.
+				continue
+			}
+
 			elabp, _ := elaboratedPkgsMap.MatchVersion(p)
 			if elabp == nil {
 				ans.Artifacts = append(ans.Artifacts, p)
@@ -248,6 +261,13 @@ func (bm *BuildManager) buildPackageTask(
 			continue
 		}
 
+		if bm.isOnlyDeps() && ptask.Artifact.GetPackage().AtomMatches(p.GetPackage()) {
+			// POST: With onlydeps the target package is not built.
+			DebugC(fmt.Sprintf(":construction: Skipping target package %s.",
+				p.GetPackage().HumanReadableString()))
+			continue
+		}
+
 		generatePackage := !opts.PackageTargetOnly
 		if !generatePackage {
 			// Set a true for final target package
@@ -265,4 +285,8 @@ func (bm *BuildManager) buildPackageTask(
 	}
 
 	return nil
+}
+
+func (bm *BuildManager) isOnlyDeps() bool {
+	return bm.Opts != nil && bm.Opts.OnlyDeps
 }

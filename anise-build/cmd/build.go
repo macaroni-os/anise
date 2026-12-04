@@ -39,6 +39,10 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 
 		$ anise-build build --nodeps utils/yq ...
 
+	Build only the dependencies of the packages (the packages are not built):
+
+		$ anise-build build --onlydeps utils/yq ...
+
 	Build packages specifying multiple definition trees:
 
 		$ anise-build build --tree overlay/path --tree overlay/path2 utils/yq ...
@@ -66,6 +70,12 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 			config.Viper.BindPFlag("backend-args", cmd.Flags().Lookup("backend-args"))
 
 			config.Viper.Unmarshal(&config)
+
+			onlydeps := config.Viper.GetBool("onlydeps")
+			onlyTarget, _ := cmd.Flags().GetBool("only-target-package")
+			if onlydeps && onlyTarget {
+				Fatal("The options --onlydeps and --only-target-package are mutually exclusive.")
+			}
 		},
 		Run: func(cmd *cobra.Command, args []string) {
 			var err error
@@ -89,7 +99,7 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 			pull := config.Viper.GetBool("pull")
 			keepImages := config.Viper.GetBool("keep-images")
 			//nodeps := config.Viper.GetBool("nodeps")
-			//onlydeps := config.Viper.GetBool("onlydeps")
+			onlydeps := config.Viper.GetBool("onlydeps")
 			onlyTarget, _ := cmd.Flags().GetBool("only-target-package")
 			backendArgs := config.Viper.GetStringSlice("backend-args")
 
@@ -107,6 +117,7 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 
 			// Create builder opts
 			opts := solver.NewBuildSolverOpts()
+			opts.OnlyDeps = onlydeps
 
 			err = buildManager.PrepareSolver(
 				stype, opts, treePaths,
