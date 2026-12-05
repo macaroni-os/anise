@@ -142,6 +142,15 @@ func (m *ArtifactsManager) removePackageFiles(s *repos.Stone,
 
 	toRemove, dirs2Remove, notPresent := fileHelper.OrderFiles(targetRootfs, files)
 
+	// Directories required by anise that must be preserved.
+	essentialDirs := []string{}
+	if preserveSystemEssentialData {
+		essentialDirs = append(essentialDirs,
+			m.Config.GetSystem().GetSystemPkgsCacheDirPath(),
+			m.Config.GetSystem().GetSystemRepoDatabaseDirPath(),
+		)
+	}
+
 	mapDirs := make(map[string]int, 0)
 	for _, d := range dirs2Remove {
 		mapDirs[filepath.Join("/", d)] = 1
@@ -158,9 +167,7 @@ func (m *ArtifactsManager) removePackageFiles(s *repos.Stone,
 			continue
 		}
 
-		if preserveSystemEssentialData &&
-			(strings.HasPrefix(f, m.Config.GetSystem().GetSystemPkgsCacheDirPath()) ||
-				strings.HasPrefix(f, m.Config.GetSystem().GetSystemRepoDatabaseDirPath())) {
+		if isEssentialPath(target, essentialDirs) {
 			Warning("Preserve ", f,
 				" which is required by anise ( you have to delete it manually if you really need to)")
 			continue
@@ -217,9 +224,7 @@ func (m *ArtifactsManager) removePackageFiles(s *repos.Stone,
 	for _, path := range dirs2Remove {
 		f := filepath.Join(targetRootfs, path)
 
-		if preserveSystemEssentialData &&
-			(strings.HasPrefix(f, m.Config.GetSystem().GetSystemPkgsCacheDirPath()) ||
-				strings.HasPrefix(f, m.Config.GetSystem().GetSystemRepoDatabaseDirPath())) {
+		if isEssentialPath(f, essentialDirs) {
 			Warning("Preserve ", f,
 				" which is required by anise ( you have to delete it manually if you really need to)")
 			continue
@@ -260,6 +265,20 @@ func (m *ArtifactsManager) removePackageFiles(s *repos.Stone,
 	}
 
 	return nil
+}
+
+// isEssentialPath returns true if the absolute path is one of the
+// directories in input or a path under them.
+func isEssentialPath(path string, dirs []string) bool {
+	path = filepath.Clean(path)
+	for _, dir := range dirs {
+		dir = filepath.Clean(dir)
+		if path == dir || dir == string(filepath.Separator) ||
+			strings.HasPrefix(path, dir+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *ArtifactsManager) RemovePackage(s *repos.Stone,
