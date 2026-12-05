@@ -18,6 +18,7 @@ package tools
 
 import (
 	"crypto/md5"
+	"crypto/sha256"
 	"crypto/sha512"
 	"fmt"
 	"hash"
@@ -25,21 +26,70 @@ import (
 	"golang.org/x/crypto/blake2b"
 )
 
+const (
+	HashMd5     = "md5"
+	HashSha256  = "sha256"
+	HashSha512  = "sha512"
+	HashBlake2b = "blake2b"
+)
+
 type FileHashesWriter struct {
-	sha512  hash.Hash
-	blake2b hash.Hash
-	md5     hash.Hash
-	size    int64
+	hashes map[string]hash.Hash
+	// Keep the order of the algorithms to write the hashes.
+	algos []string
+	size  int64
 }
 
-func NewFileHashesWriter() *FileHashesWriter {
-	bhash, _ := blake2b.New512([]byte{})
-	return &FileHashesWriter{
-		md5:     md5.New(),
-		sha512:  sha512.New(),
-		blake2b: bhash,
-		size:    int64(0),
+// DefaultFileHashes returns the algorithms used by NewFileHashesWriter.
+func DefaultFileHashes() []string {
+	return []string{HashMd5, HashSha512, HashBlake2b}
+}
+
+func newHash(algo string) (hash.Hash, error) {
+	switch algo {
+	case HashMd5:
+		return md5.New(), nil
+	case HashSha256:
+		return sha256.New(), nil
+	case HashSha512:
+		return sha512.New(), nil
+	case HashBlake2b:
+		return blake2b.New512([]byte{})
+	default:
+		return nil, fmt.Errorf("unsupported hash algorithm %s", algo)
 	}
+}
+
+// NewFileHashesWriter creates a writer that calculates
+// the md5, sha512 and blake2b hashes.
+func NewFileHashesWriter() *FileHashesWriter {
+	// The default algorithms are always supported.
+	ans, _ := NewFileHashesWriterWithHashes(DefaultFileHashes())
+	return ans
+}
+
+// NewFileHashesWriterWithHashes creates a writer that calculates
+// the hashes of the algorithms in input.
+func NewFileHashesWriterWithHashes(algos []string) (*FileHashesWriter, error) {
+	ans := &FileHashesWriter{
+		hashes: make(map[string]hash.Hash, len(algos)),
+		algos:  []string{},
+		size:   int64(0),
+	}
+
+	for _, algo := range algos {
+		if _, present := ans.hashes[algo]; present {
+			continue
+		}
+		h, err := newHash(algo)
+		if err != nil {
+			return nil, err
+		}
+		ans.hashes[algo] = h
+		ans.algos = append(ans.algos, algo)
+	}
+
+	return ans, nil
 }
 
 func (f *FileHashesWriter) Write(b []byte) (int, error) {
@@ -49,19 +99,10 @@ func (f *FileHashesWriter) Write(b []byte) (int, error) {
 		// Increment byte counter
 		f.size += int64(n)
 
-		// Update md5
-		if _, err := f.md5.Write(b); err != nil {
-			return n, err
-		}
-
-		// Update sha512
-		if _, err := f.sha512.Write(b); err != nil {
-			return n, err
-		}
-
-		// Update blake2b
-		if _, err := f.blake2b.Write(b); err != nil {
-			return n, err
+		for _, algo := range f.algos {
+			if _, err := f.hashes[algo].Write(b); err != nil {
+				return n, err
+			}
 		}
 	}
 
@@ -72,14 +113,43 @@ func (f *FileHashesWriter) Size() int64 {
 	return f.size
 }
 
+// HasHash returns true if the algorithm is calculated.
+func (f *FileHashesWriter) HasHash(algo string) bool {
+	_, ans := f.hashes[algo]
+	return ans
+}
+
+// Sum returns the hex sum of the algorithm or an empty string
+// if the algorithm is not calculated.
+func (f *FileHashesWriter) Sum(algo string) string {
+	h, ok := f.hashes[algo]
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+// Checksums returns the hex sum of all the calculated algorithms.
+func (f *FileHashesWriter) Checksums() map[string]string {
+	ans := make(map[string]string, len(f.algos))
+	for _, algo := range f.algos {
+		ans[algo] = f.Sum(algo)
+	}
+	return ans
+}
+
 func (f *FileHashesWriter) MD5() string {
-	return fmt.Sprintf("%x", f.md5.Sum(nil))
+	return f.Sum(HashMd5)
+}
+
+func (f *FileHashesWriter) Sha256() string {
+	return f.Sum(HashSha256)
 }
 
 func (f *FileHashesWriter) Sha512() string {
-	return fmt.Sprintf("%x", f.sha512.Sum(nil))
+	return f.Sum(HashSha512)
 }
 
 func (f *FileHashesWriter) Blake2b() string {
-	return fmt.Sprintf("%x", f.blake2b.Sum(nil))
+	return f.Sum(HashBlake2b)
 }

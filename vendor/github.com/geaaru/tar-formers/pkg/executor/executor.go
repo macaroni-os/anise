@@ -387,8 +387,8 @@ func (t *TarFormers) handleTarBridgeFlow(
 			}
 			if nb != header.Size {
 				return fmt.Errorf(
-					"For file %s written %s instead of %s bytes.",
-					nb, header.Size)
+					"For file %s written %d instead of %d bytes.",
+					name, nb, header.Size)
 			}
 
 			if t.Task.Summary {

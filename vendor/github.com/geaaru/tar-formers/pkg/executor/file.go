@@ -278,18 +278,17 @@ func (t *TarFormers) CreateBlockCharFifo(file string, mode os.FileMode, header *
 func (t *TarFormers) CreateLink(link specs.Link) error {
 
 	// Existing links could be wrong. Drop the existing link
-	// if there is already the link.
-	exists, err := t.ExistFile(link.Path)
-	if err != nil {
-		return err
-	}
-
-	if exists {
-		err = os.Remove(link.Path)
-		if err != nil {
+	// if there is already the link. Using Lstat to check the
+	// path itself and not the target: a dangling symlink must
+	// be removed too.
+	if _, err := os.Lstat(link.Path); err == nil {
+		if err := os.Remove(link.Path); err != nil {
 			t.Logger.Warning(
-				fmt.Sprintf("Error on removing link %s", link.Path))
+				fmt.Sprintf("Error on removing link %s: %s",
+					link.Path, err.Error()))
 		}
+	} else if !os.IsNotExist(err) {
+		return err
 	}
 
 	if link.TypeFlag == tar.TypeSymlink {
