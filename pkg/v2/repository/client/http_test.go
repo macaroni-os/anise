@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/macaroni-os/anise/pkg/config"
@@ -166,5 +167,139 @@ func TestHttpClientDownloadFile(t *testing.T) {
 	_, err = c.DownloadFile("missing.yaml")
 	if err == nil {
 		t.Error("expected error for missing file")
+	}
+}
+
+func TestHttpClientRetries(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		retries  int
+		urls     int
+		failures int
+		expected int
+		fail     bool
+	}{
+		{name: "no retries", retries: 0, urls: 1, failures: 1, expected: 0, fail: true},
+		{name: "retries on the same url", retries: 2, urls: 1, failures: 2, expected: 2},
+		{name: "retries exhausted", retries: 2, urls: 1, failures: 3, expected: 2, fail: true},
+		{name: "every url is tried", retries: 0, urls: 3, failures: 2, expected: 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var mutex sync.Mutex
+			reqs := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mutex.Lock()
+				reqs++
+				n := reqs
+				mutex.Unlock()
+				if n <= test.failures {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				fmt.Fprint(w, httpTestContent)
+			}))
+			t.Cleanup(srv.Close)
+
+			urls := []string{}
+			for i := 0; i < test.urls; i++ {
+				urls = append(urls, srv.URL+"/repo")
+			}
+			c := newHttpTestClient(t, urls, nil)
+			c.Config.GetGeneral().ClientRetries = test.retries
+
+			_, service, err := c.newRestGuard()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if service.Retries != test.expected {
+				t.Errorf("expected %d retries, got %d", test.expected, service.Retries)
+			}
+
+			file, err := c.DownloadFile("repository.yaml")
+			if test.fail {
+				if err == nil {
+					os.Remove(file)
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.Remove(file)
+		})
+	}
+}
+
+func TestHttpClientRestGuardShared(t *testing.T) {
+	c := newHttpTestClient(t, []string{"http://localhost/repo"}, nil)
+	c.Config.GetGeneral().ClientMultiFetch = 8
+
+	rg, service, err := c.newRestGuard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rg2, service2, err := c.newRestGuard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rg != rg2 || service != service2 {
+		t.Error("expected the same rest-guard and service")
+	}
+	if c.MaxParallelDownloads() != 8 {
+		t.Errorf("expected 8 parallel downloads, got %d", c.MaxParallelDownloads())
+	}
+	if service.HasRateLimiter() {
+		t.Error("unexpected rate limiter")
+	}
+
+	c.Config.GetGeneral().ClientMultiFetch = 0
+	if c.MaxParallelDownloads() != 1 {
+		t.Errorf("expected 1 parallel download, got %d", c.MaxParallelDownloads())
+	}
+}
+
+func TestHttpClientRateLimiter(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		limit    int
+		duration string
+		expected float64 // requests every second after the burst
+	}{
+		{name: "default duration", limit: 5, expected: 1},
+		{name: "custom duration", limit: 5, duration: "500ms", expected: 2},
+		{name: "invalid duration", limit: 3, duration: "fast", expected: 1},
+		{name: "zero duration", limit: 3, duration: "0s", expected: 1},
+		{name: "disabled", limit: 0, duration: "2s"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c := newHttpTestClient(t, []string{"http://localhost/repo"}, nil)
+			c.Config.GetGeneral().ClientRateLimit = test.limit
+			c.Config.GetGeneral().ClientRateDuration = test.duration
+
+			_, service, err := c.newRestGuard()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if test.limit == 0 {
+				if service.HasRateLimiter() {
+					t.Error("unexpected rate limiter")
+				}
+				return
+			}
+
+			if !service.HasRateLimiter() {
+				t.Fatal("expected rate limiter")
+			}
+			if service.GetRateLimiter().Burst() != test.limit {
+				t.Errorf("expected burst %d, got %d", test.limit,
+					service.GetRateLimiter().Burst())
+			}
+			if float64(service.GetRateLimiter().Limit()) != test.expected {
+				t.Errorf("expected limit %v, got %v", test.expected,
+					service.GetRateLimiter().Limit())
+			}
+		})
 	}
 }

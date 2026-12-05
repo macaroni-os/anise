@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/macaroni-os/anise/pkg/config"
@@ -30,15 +31,50 @@ import (
 type HttpClient struct {
 	Config     *config.AniseConfig
 	Repository *config.AniseRepository
+
+	// The rest-guard client and the service are shared between
+	// all the downloads of the client (also in parallel).
+	mutex   sync.Mutex
+	rg      *guard.RestGuard
+	service *specs.RestService
 }
 
 func NewHttpClient(r *config.AniseRepository) *HttpClient {
 	return &HttpClient{Config: config.AniseCfg, Repository: r}
 }
 
-// newRestGuard creates the rest-guard client with a node for every
-// url of the repository. Every node is tried only one time.
+// MaxParallelDownloads returns the number of downloads that could be
+// executed in parallel with the client.
+func (c *HttpClient) MaxParallelDownloads() int {
+	return c.Config.GetGeneral().GetClientMultiFetch()
+}
+
+// newRestGuard returns the rest-guard client and the service of the
+// repository. They are created only the first time and then shared
+// between all the downloads of the client.
 func (c *HttpClient) newRestGuard() (*guard.RestGuard, *specs.RestService, error) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	if c.rg == nil {
+		rg, service, err := c.createRestGuard()
+		if err != nil {
+			return nil, nil, err
+		}
+		c.rg = rg
+		c.service = service
+	}
+
+	return c.rg, c.service, nil
+}
+
+// createRestGuard creates the rest-guard client with a node for every
+// url of the repository. The retries are done in round-robin between
+// the nodes and every node is tried at least one time. If defined
+// client_rate_limit and client_rate_duration set the rate limiter
+// of the service.
+func (c *HttpClient) createRestGuard() (*guard.RestGuard, *specs.RestService, error) {
+	multiFetch := c.Config.GetGeneral().GetClientMultiFetch()
 	httpTimeout := c.Config.GetGeneral().ClientTimeout
 	timeout := os.Getenv("HTTP_TIMEOUT")
 	if timeout != "" {
@@ -53,6 +89,10 @@ func (c *HttpClient) newRestGuard() (*guard.RestGuard, *specs.RestService, error
 	cfg.ReqsTimeout = httpTimeout
 	if os.Getenv("INSECURE") == "1" {
 		cfg.InsecureSkipVerify = true
+	}
+	// Permit a connection for every parallel download.
+	if cfg.MaxConnsPerHost < multiFetch {
+		cfg.MaxConnsPerHost = multiFetch
 	}
 
 	rg, err := guard.NewRestGuard(cfg)
@@ -83,11 +123,49 @@ func (c *HttpClient) newRestGuard() (*guard.RestGuard, *specs.RestService, error
 		return nil, nil, fmt.Errorf("no valid urls for repository %s",
 			c.Repository.Name)
 	}
-	service.Retries = len(service.Nodes) - 1
+	service.Retries = c.Config.GetGeneral().ClientRetries
+	if service.Retries < len(service.Nodes)-1 {
+		service.Retries = len(service.Nodes) - 1
+	}
+
+	// Set the rate limiter of the service if enabled.
+	if rateLimit := c.Config.GetGeneral().ClientRateLimit; rateLimit > 0 {
+		err = c.setRateLimiter(service, rateLimit,
+			c.Config.GetGeneral().ClientRateDuration)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 
 	rg.AddService(service.GetName(), service)
 
 	return rg, service, nil
+}
+
+// setRateLimiter sets the rate limiter of the service with a burst of
+// rateLimit requests. Without rateDuration a new request is permitted
+// every second, otherwise every rateDuration (for example "500ms").
+func (c *HttpClient) setRateLimiter(service *specs.RestService,
+	rateLimit int, rateDuration string) error {
+
+	service.SetOption(specs.ServiceRateLimiter, strconv.Itoa(rateLimit))
+
+	if rateDuration != "" {
+		duration, err := time.ParseDuration(rateDuration)
+		if err == nil && duration > 0 {
+			return service.SetRateLimiterWithDuration(duration)
+		}
+
+		errMsg := "the duration must be greater than 0"
+		if err != nil {
+			errMsg = err.Error()
+		}
+		Warning(fmt.Sprintf(
+			"[%s] Invalid client_rate_duration %s: %s. Using 1s.",
+			c.Repository.Name, rateDuration, errMsg))
+	}
+
+	return service.SetRateLimiter()
 }
 
 // prepareTicket creates the ticket for the download of the file name.

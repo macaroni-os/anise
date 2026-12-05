@@ -52,8 +52,23 @@
 #         a resource. If you have few bandwith sets this value high.
 #   client_timeout: 3600
 #
-#   Define the number of simultaneous download of packages.
+#   Define the number of simultaneous download of packages for
+#   every HTTP repository.
 #   client_multifetch: 2
+#
+#   Define the rate limiter of the HTTP requests for every
+#   repository: a burst of N requests and then a new request
+#   every client_rate_duration. 0 means disabled.
+#   client_rate_limit: 0
+#
+#   Define the interval of the rate limiter between the requests
+#   after the burst (for example 500ms, 2s, 1m). Default is 1s.
+#   client_rate_duration: ""
+#
+#   Define the number of retries of a failed HTTP request. The
+#   retries are done in round-robin between the urls of the
+#   repository. Every url is tried at least one time.
+#   client_retries: 3
 #
 # ---------------------------------------------
 # System configuration section:

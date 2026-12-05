@@ -62,9 +62,12 @@ type AniseGeneralConfig struct {
 	SpinnerCharset  int  `yaml:"spinner_charset,omitempty" json:"spinner_charset,omitempty" mapstructure:"spinner_charset"`
 	FatalWarns      bool `yaml:"fatal_warnings,omitempty" json:"fatal_warnings,omitempty" mapstructure:"fatal_warnings"`
 
-	ClientTimeout    int  `yaml:"client_timeout,omitempty" json:"client_timeout,omitempty" mapstructure:"client_timeout,omitempty"`
-	ClientMultiFetch int  `yaml:"client_multifetch,omitempty" json:"client_multifetch,omitempty" mapstructure:"client_multifetch,omitempty"`
-	ClientEncodeURL  bool `yaml:"client_encodeurl,omitempty" json:"client_encodeurl,omitempty" mapstructure:"client_encodeurl,omitempty"`
+	ClientTimeout      int    `yaml:"client_timeout,omitempty" json:"client_timeout,omitempty" mapstructure:"client_timeout,omitempty"`
+	ClientMultiFetch   int    `yaml:"client_multifetch,omitempty" json:"client_multifetch,omitempty" mapstructure:"client_multifetch,omitempty"`
+	ClientRetries      int    `yaml:"client_retries,omitempty" json:"client_retries,omitempty" mapstructure:"client_retries,omitempty"`
+	ClientRateLimit    int    `yaml:"client_rate_limit,omitempty" json:"client_rate_limit,omitempty" mapstructure:"client_rate_limit,omitempty"`
+	ClientRateDuration string `yaml:"client_rate_duration,omitempty" json:"client_rate_duration,omitempty" mapstructure:"client_rate_duration,omitempty"`
+	ClientEncodeURL    bool   `yaml:"client_encodeurl,omitempty" json:"client_encodeurl,omitempty" mapstructure:"client_encodeurl,omitempty"`
 
 	OverwriteDirPerms bool `yaml:"overwrite_dir_perms,omitempty" json:"overwrite_dir_perms,omitempty" mapstructure:"overwrite_dir_perms,omitempty"`
 }
@@ -327,6 +330,9 @@ func GenDefault(viper *v.Viper) {
 	viper.SetDefault("general.overwrite_dir_perms", false)
 	viper.SetDefault("general.client_timeout", 3600)
 	viper.SetDefault("general.client_multifetch", 2)
+	viper.SetDefault("general.client_retries", 3)
+	viper.SetDefault("general.client_rate_limit", 0)
+	viper.SetDefault("general.client_rate_duration", "")
 	viper.SetDefault("general.client_encodeurl", true)
 
 	u, err := user.Current()
@@ -435,6 +441,15 @@ func (c *AniseConfig) GetLogging() *AniseLoggingConfig {
 
 func (c *AniseConfig) GetGeneral() *AniseGeneralConfig {
 	return &c.General
+}
+
+// GetClientMultiFetch returns the number of parallel downloads
+// for every repository (at least 1).
+func (c *AniseGeneralConfig) GetClientMultiFetch() int {
+	if c.ClientMultiFetch < 1 {
+		return 1
+	}
+	return c.ClientMultiFetch
 }
 
 func (c *AniseConfig) GetSystem() *AniseSystemConfig {

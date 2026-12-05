@@ -68,6 +68,12 @@ func (m *ArtifactsManager) DownloadPackage(p *artifact.PackageArtifact, r *repos
 		return errors.New("No client could be generated from repository")
 	}
 
+	return m.downloadPackageWithClient(c, p, msg)
+}
+
+func (m *ArtifactsManager) downloadPackageWithClient(c repos.Client,
+	p *artifact.PackageArtifact, msg string) error {
+
 	err := c.DownloadArtifact(p, msg)
 	if err != nil {
 		return errors.Wrap(err, "Error on download artifact")
