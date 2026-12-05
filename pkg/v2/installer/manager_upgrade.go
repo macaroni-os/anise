@@ -6,6 +6,7 @@ package installer
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	. "github.com/macaroni-os/anise/pkg/logger"
@@ -258,6 +259,7 @@ func (m *ArtifactsManager) Upgrade(opts *InstallOpts, targetRootfs string) error
 		Force:           opts.Force,
 		NoDeps:          opts.NoDeps,
 		Deep:            opts.Deep,
+		Packages:        opts.Packages,
 	}
 
 	s := solver.NewSolverImplementation("solverv2", m.Config, solverOpts)
@@ -272,7 +274,13 @@ func (m *ArtifactsManager) Upgrade(opts *InstallOpts, targetRootfs string) error
 		len(pkgs2Update.Artifacts) == 0 &&
 		len(pkgs2Install.Artifacts) == 0 {
 		// POST: No new updates.
-		InfoC(":smiling_face_with_sunglasses:No packages to updates. The system is updated.")
+		if len(opts.Packages) > 0 {
+			InfoC(fmt.Sprintf(
+				":smiling_face_with_sunglasses:No new release available for %s.",
+				strings.Join(opts.Packages, ", ")))
+		} else {
+			InfoC(":smiling_face_with_sunglasses:No packages to updates. The system is updated.")
+		}
 
 		return nil
 

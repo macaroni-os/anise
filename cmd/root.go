@@ -255,6 +255,7 @@ func initCommand(rootCmd *cobra.Command, cfg *config.AniseConfig) {
 		newExecCommand(cfg),
 		newRepoCommand(cfg),
 		newUpgradeCommand(cfg),
+		newUpdateCommand(cfg),
 		newSearchCommand(cfg),
 		newSecurityCommand(cfg),
 		newSubsetsCommand(cfg),

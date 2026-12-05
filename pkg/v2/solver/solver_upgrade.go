@@ -911,12 +911,21 @@ func (s *Solver) analyzeInstalledPackages() error {
 		s.Config.GetGeneral().Concurrency,
 	)
 
+	// Limit the analysis to the selected packages.
+	selected := make(map[string]bool, 0)
+	for _, p := range s.Opts.Packages {
+		selected[p] = true
+	}
+
 	nPkgs := 0
 	// For every package I check if in the pulled
 	// repositories there are new versions or changes
 	// and I add the package for a second phase analysis
 	// in that case.
-	for _, p := range s.systemMap.Packages {
+	for pname, p := range s.systemMap.Packages {
+		if len(selected) > 0 && !selected[pname] {
+			continue
+		}
 		Debug(fmt.Sprintf(":brain:Checking package %s", p[0].HumanReadableString()))
 		waitGroup.Add(1)
 		go s.checkInstalledPackageWrapper(

@@ -27,6 +27,9 @@ type SolverOpts struct {
 	NoDeps          bool
 	IgnoreMasks     bool
 	Deep            bool
+	// Packages limits the upgrade analysis to the
+	// installed packages in input.
+	Packages []string
 }
 
 type Operation struct {

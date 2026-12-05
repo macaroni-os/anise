@@ -1,0 +1,7 @@
+image: "alpine"
+prelude:
+- mkdir -p /
+steps:
+- echo "other-1.1" > /other
+includes:
+- /other

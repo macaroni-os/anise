@@ -32,6 +32,9 @@ type InstallOpts struct {
 	IgnoreMasks                 bool
 	ShowInstallOrder            bool
 	Deep                        bool
+	// Packages limits the upgrade analysis to the installed
+	// packages in input.
+	Packages []string
 }
 
 func (m *ArtifactsManager) sortPackages2Install(

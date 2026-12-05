@@ -115,3 +115,80 @@ func TestUpgradeWithProvides(t *testing.T) {
 		})
 	}
 }
+
+func TestUpgradeSelectedPackages(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		provider bool
+		remove   []string
+		update   []string
+		install  []string
+	}{
+		{
+			name:   "update only the selected package",
+			remove: []string{"app-admin/anise-1"},
+			update: []string{"app-admin/anise-2"},
+		},
+		{
+			name:     "selected package replaced by a provider",
+			provider: true,
+			remove:   []string{"app-admin/anise-1"},
+			install:  []string{"system/anise-ng-2"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newTestRepo(t)
+			if test.provider {
+				provider := pkg.NewPackageWithCatThin("system", "anise-ng", "2")
+				provider.Provides = []*pkg.DefaultPackage{
+					pkg.NewPackageWithCatThin("app-admin", "anise", "2"),
+				}
+				repo.AddArtifact(provider)
+			} else {
+				repo.AddArtifact(pkg.NewPackageWithCatThin("app-admin", "anise", "2"))
+			}
+			repo.AddArtifact(pkg.NewPackageWithCatThin("app-misc", "jq", "2"))
+
+			db := pkg.NewInMemoryDatabase(false)
+			for _, p := range []*pkg.DefaultPackage{
+				pkg.NewPackageWithCatThin("app-admin", "anise", "1"),
+				pkg.NewPackageWithCatThin("app-misc", "jq", "1"),
+			} {
+				if _, err := db.CreatePackage(p); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			s := NewSolver(repo.Config, &SolverOpts{
+				NoDeps:      true,
+				IgnoreMasks: true,
+				Packages:    []string{"app-admin/anise"},
+			})
+			s.SetDatabase(db)
+			remove, update, install, err := s.Upgrade()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for _, c := range []struct {
+				what     string
+				got      *artifact.ArtifactsPack
+				expected []string
+			}{
+				{"remove", remove, test.remove},
+				{"update", update, test.update},
+				{"install", install, test.install},
+			} {
+				got := selectedNames(c.got)
+				if len(got) != len(c.expected) {
+					t.Errorf("%s: expected %v, got %v", c.what, c.expected, got)
+				}
+				for _, e := range c.expected {
+					if !got[e] {
+						t.Errorf("%s: expected %s, got %v", c.what, e, got)
+					}
+				}
+			}
+		})
+	}
+}
