@@ -34,7 +34,7 @@ type Solver struct {
 	availableArtsMap *artifact.ArtifactsMap `yaml:"-" json:"-"`
 	candidatesMap    *artifact.ArtifactsMap `yaml:"-" json:"-"`
 
-	mutex *sync.Mutex `yaml:"-" json:"-'`
+	mutex *sync.Mutex `yaml:"-" json:"-"`
 }
 
 func NewSolver(cfg *config.AniseConfig, opts *SolverOpts) *Solver {
