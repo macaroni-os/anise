@@ -1,0 +1,7 @@
+image: "alpine"
+prelude:
+- mkdir -p /usr/bin
+steps:
+- echo "anise-1.0" > /usr/bin/anise
+includes:
+- /usr/bin/anise
