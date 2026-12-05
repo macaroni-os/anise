@@ -54,8 +54,6 @@ github.com/asdine/storm/q
 github.com/briandowns/spinner
 # github.com/cavaliercoder/grab v1.0.1-0.20201108051000-98a5bfe305ec
 ## explicit; go 1.14
-github.com/cavaliercoder/grab
-github.com/cavaliercoder/grab/bps
 # github.com/containerd/cgroups/v3 v3.1.3
 ## explicit; go 1.22.0
 github.com/containerd/cgroups/v3/cgroup1/stats
@@ -146,6 +144,10 @@ github.com/fxamacker/cbor/v2
 # github.com/geaaru/pkgs-checker v0.17.1
 ## explicit; go 1.26.0
 github.com/geaaru/pkgs-checker/pkg/gentoo
+# github.com/geaaru/rest-guard v0.9.0
+## explicit; go 1.26.0
+github.com/geaaru/rest-guard/pkg/guard
+github.com/geaaru/rest-guard/pkg/specs
 # github.com/geaaru/tar-formers v0.12.0
 ## explicit; go 1.26.0
 github.com/geaaru/tar-formers/pkg/executor

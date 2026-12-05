@@ -88,6 +88,8 @@ github.com/fxamacker/cbor/v2 v2.9.1 h1:2rWm8B193Ll4VdjsJY28jxs70IdDsHRWgQYAI80+r
 github.com/fxamacker/cbor/v2 v2.9.1/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
 github.com/geaaru/pkgs-checker v0.17.1 h1:Ei3TRwWit/ZWM2tfZBwi/2EzkDP3WxXhTIvsvYmLCVA=
 github.com/geaaru/pkgs-checker v0.17.1/go.mod h1:h0JqE+hMsCjfi+XmroILPr/qknXpUHEN9s5FdJX/4bE=
+github.com/geaaru/rest-guard v0.9.0 h1:HX9p/TzqZWuoXyjwDhp0fsPQsl6ADaf83L1Ip6FX8TM=
+github.com/geaaru/rest-guard v0.9.0/go.mod h1:ZpaS63t6sRIaS+rLMURs2xz5IpXDR2KFpL4Ee2IYt40=
 github.com/geaaru/tar-formers v0.10.9 h1:8/QvSUz+5u2fuz5fHNgIAO3k3sLw0xb4OVx1eTBo198=
 github.com/geaaru/tar-formers v0.10.9/go.mod h1:chiJKjyO+DZOJRyZbA7ZakdSCxKw+CABEEa6kdQwLdI=
 github.com/geaaru/tar-formers v0.10.11 h1:BzvptB3sukG0MPFVsalfrEypMf4yDGvsewLTd6RMEjY=
