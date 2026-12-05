@@ -45,7 +45,7 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: true
 repositories:
@@ -70,6 +70,15 @@ testInstall() {
     assertTrue 'package installed file3 as symlink' "[ -L '$tmpdir/testrootfs/file3' ]"
     assertTrue 'package installed file1 as symlink' "[ -L '$tmpdir/testrootfs/file1' ]"
 
+}
+
+testUninstall() {
+    $ANISE uninstall -y --config $tmpdir/anise.yaml test/pkgAsym test/pkgBsym
+    uninstallst=$?
+    assertEquals 'uninstall test successfully' "$uninstallst" "0"
+    # The symlinks are dangling: /file2 is not part of the packages.
+    assertTrue 'package uninstalled file1 symlink' "[ ! -L '$tmpdir/testrootfs/file1' ]"
+    assertTrue 'package uninstalled file3 symlink' "[ ! -L '$tmpdir/testrootfs/file3' ]"
 }
 
 
