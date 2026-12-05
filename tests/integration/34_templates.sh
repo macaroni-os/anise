@@ -50,7 +50,7 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: true
 repositories:

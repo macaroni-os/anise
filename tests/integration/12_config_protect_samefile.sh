@@ -107,7 +107,7 @@ testCleanup() {
     $ANISE cleanup --config $tmpdir/anise.yaml --purge-repos
     installst=$?
     assertEquals 'install test successfully' "$installst" "0"
-    assertTrue 'package installed' "[ ! -e '$tmpdir/testrootfs/packages/a-test-1.0.package.tar.gz' ]"
+    assertTrue 'package installed' "[ ! -e '$tmpdir/testrootfs/var/cache/anise/packages/a-test-1.0.package.tar.gz' ]"
 }
 
 # Load shUnit2.

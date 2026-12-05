@@ -69,7 +69,7 @@ general:
   debug: ${DEBUG_ENABLE}
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: false
 repositories:
@@ -96,7 +96,7 @@ general:
   debug: ${DEBUG_ENABLE}
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: false
 repositories:
@@ -131,7 +131,7 @@ general:
   debug: ${DEBUG_ENABLE}
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: false
 repositories:

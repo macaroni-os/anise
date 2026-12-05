@@ -47,7 +47,7 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: true
 repositories:
@@ -68,7 +68,7 @@ testRepoUpdate() {
     res=$?
 
     assertEquals 'repo update successfully' "$res" "0"
-    assertTrue 'repo cached correctly' "[ -e '$tmpdir/testrootfs/repos/main' ]"
+    assertTrue 'repo cached correctly' "[ -e '$tmpdir/testrootfs/var/db/anise/repos/main' ]"
     assertTrue 'tmpdir cleanup' "[ ! -e '$ANISE_SYSTEM__TMPDIR_BASE' ]"
 }
 

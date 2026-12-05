@@ -46,7 +46,7 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: true
 repositories:
@@ -97,7 +97,7 @@ testCleanup() {
     $ANISE cleanup --config $tmpdir/anise.yaml
     installst=$?
     assertEquals 'install test successfully' "$installst" "0"
-    assertTrue 'package installed' "[ ! -e '$tmpdir/testrootfs/packages/c-test-1.0.package.tar.gz' ]"
+    assertTrue 'package installed' "[ ! -e '$tmpdir/testrootfs/var/db/anise/packages/c-test-1.0.package.tar.gz' ]"
 }
 
 # Load shUnit2.

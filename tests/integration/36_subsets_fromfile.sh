@@ -13,7 +13,7 @@ logging:
   color: false
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "memory"
 config_from_host: true
 repos_confdir:
@@ -86,7 +86,7 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_protect_confdir:
     - $tmpdir/config.protect.d
@@ -139,7 +139,7 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_protect_confdir:
     - $tmpdir/config.protect.d
@@ -177,7 +177,7 @@ testCleanup() {
   $ANISE cleanup --config $tmpdir/anise.yaml
   installst=$?
   assertEquals 'install test successfully' "$installst" "0"
-  assertTrue 'package installed' "[ ! -e '$tmpdir/testrootfs/packages/a-subset-1.0.package.tar.gz' ]"
+  assertTrue 'package installed' "[ ! -e '$tmpdir/testrootfs/var/db/anise/packages/a-subset-1.0.package.tar.gz' ]"
 }
 
 # Load shUnit2.

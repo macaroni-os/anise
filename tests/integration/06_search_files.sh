@@ -13,7 +13,7 @@ logging:
   color: false
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "memory"
 config_from_host: true
 repos_confdir:
@@ -89,7 +89,7 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: true
 repos_confdir:

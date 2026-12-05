@@ -51,7 +51,7 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/db/anise"
   database_engine: "boltdb"
 config_from_host: true
 repos_confdir:
@@ -101,7 +101,7 @@ testInstallAgain() {
     assertEquals 'install test successfully' "$installst" "0"
     assertNotContains 'contains warning' "$output" 'No packages to install'
     assertTrue 'package installed' "[ -e '$tmpdir/testrootfs/c' ]"
-    assertTrue 'package in cache' "[ -e '$tmpdir/testrootfs/packages/c-test-1.0.package.tar.zst' ]"
+    assertTrue 'package in cache' "[ -e '$tmpdir/testrootfs/var/db/anise/packages/c-test-1.0.package.tar.zst' ]"
 }
 
 testCleanup() {
