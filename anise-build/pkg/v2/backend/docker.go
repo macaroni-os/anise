@@ -858,10 +858,12 @@ func (d *Dockerv3) ExportImage(art *artifact.PackageArtifact,
 	art.Metadata.Files = tarformers.GetSummary().Files
 
 	// Keep compatibility until the files field will be
-	// removed.
+	// removed. Like FileList() all the entries except the
+	// directories are added: symlinks, hardlinks and special
+	// files must be tracked to be removed on uninstall.
 	art.Files = []string{}
 	for _, f := range art.Metadata.Files {
-		if f.Type == tar.TypeReg || f.Type == tar.TypeRegA {
+		if f.Type != tar.TypeDir {
 			art.Files = append(art.Files, f.Name)
 		}
 	}

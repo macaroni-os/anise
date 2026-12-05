@@ -218,8 +218,8 @@ func (m *ArtifactsManager) removePackageFiles(s *repos.Stone,
 		f := filepath.Join(targetRootfs, path)
 
 		if preserveSystemEssentialData &&
-			strings.HasPrefix(f, m.Config.GetSystem().GetSystemPkgsCacheDirPath()) ||
-			strings.HasPrefix(f, m.Config.GetSystem().GetSystemRepoDatabaseDirPath()) {
+			(strings.HasPrefix(f, m.Config.GetSystem().GetSystemPkgsCacheDirPath()) ||
+				strings.HasPrefix(f, m.Config.GetSystem().GetSystemRepoDatabaseDirPath())) {
 			Warning("Preserve ", f,
 				" which is required by anise ( you have to delete it manually if you really need to)")
 			continue
