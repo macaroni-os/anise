@@ -668,6 +668,13 @@ func (s *Solver) Install(pkgsref *[]*pkg.DefaultPackage) (*artifact.ArtifactsPac
 		}
 	}
 
+	// Check the requested packages provided by other packages
+	// selected in the same transaction.
+	err = s.checkProvidedCandidates(pkgs)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	// Cleanup resources
 	s.systemMap = nil
 	s.conflictsMap = nil
@@ -684,10 +691,10 @@ func (s *Solver) Install(pkgsref *[]*pkg.DefaultPackage) (*artifact.ArtifactsPac
 				plist = s.candidatesMap.GetProvides(pkg.PackageName())
 				if len(plist) == 0 {
 					Warning(fmt.Sprintf("No candidates found for %s", pkg.PackageName()))
-				} else {
+				} else if !ans2Install.IsPresent(plist[0]) {
 					ans2Install.Artifacts = append(ans2Install.Artifacts, plist[0])
 				}
-			} else {
+			} else if !ans2Install.IsPresent(plist[0]) {
 				ans2Install.Artifacts = append(ans2Install.Artifacts, plist[0])
 			}
 		}
@@ -699,6 +706,84 @@ func (s *Solver) Install(pkgsref *[]*pkg.DefaultPackage) (*artifact.ArtifactsPac
 	}
 
 	return ans2Install, ans2Remove, nil
+}
+
+// checkProvidedCandidates checks the requested packages that are
+// provided by another package selected in the same transaction
+// (for example a dependency of another package) and it keeps the
+// package with the greater version. The provider is dropped only
+// if it isn't requested or required by other candidates.
+func (s *Solver) checkProvidedCandidates(pkgs []*pkg.DefaultPackage) error {
+	requested := make(map[string]bool, 0)
+	for _, p := range pkgs {
+		requested[p.PackageName()] = true
+	}
+
+	for _, p := range pkgs {
+		pname := p.PackageName()
+
+		for _, provider := range s.providesMap.Packages[pname] {
+			arts, present := s.candidatesMap.Artifacts[pname]
+			if !present {
+				// POST: package already dropped or not selected.
+				break
+			}
+
+			provName := provider.PackageName()
+			if provName == pname {
+				continue
+			}
+
+			provArts, present := s.candidatesMap.Artifacts[provName]
+			if !present {
+				// POST: the provider is not between the candidates.
+				continue
+			}
+
+			provided := provArts[0].GetPackage().GetProvidePackage(pname)
+			if provided == nil {
+				continue
+			}
+
+			gpP, err := provided.ToGentooPackage()
+			if err != nil {
+				return err
+			}
+			gpC, err := arts[0].GetPackage().ToGentooPackage()
+			if err != nil {
+				return err
+			}
+			greater, err := gpP.GreaterThan(gpC)
+			if err != nil {
+				return err
+			}
+
+			if greater {
+				Warning(fmt.Sprintf("%s already provided by %s.",
+					pname, provName))
+				delete(s.candidatesMap.Artifacts, pname)
+			} else if !requested[provName] && !s.isRequiredByCandidates(provName) {
+				Debug(fmt.Sprintf("[%s] provides %s with a lower version. Dropped.",
+					provName, pname))
+				delete(s.candidatesMap.Artifacts, provName)
+			}
+		}
+	}
+
+	return nil
+}
+
+// isRequiredByCandidates returns true if the package is
+// required by one of the candidates.
+func (s *Solver) isRequiredByCandidates(pname string) bool {
+	for k := range s.candidatesMap.Artifacts {
+		for _, r := range s.candidatesMap.Artifacts[k][0].GetPackage().PackageRequires {
+			if r.PackageName() == pname {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
@@ -945,22 +1030,23 @@ func (s *Solver) processArtefactDeps(art *artifact.PackageArtifact, stack []stri
 				return false, err
 			}
 
-			if s.MapRepos != nil {
-				// Sort packages for version and repos (on reverse)
-				wagon.SortArtifactList4VersionAndRepos(
-					reposArtifacts, &s.MapRepos, true)
+			// Sort packages for version and repos (on reverse).
+			// For the packages that provide the dependency is used
+			// the provided version.
+			wagon.SortArtifactList4UpgradeVersionAndRepos(
+				reposArtifacts, s.MapRepos, p.PackageName())
+
+			// If the package with the greater version provides the
+			// dependency we need to use the name of the package that
+			// provides the requirements.
+			if len(*reposArtifacts) > 0 &&
+				(*reposArtifacts)[0].GetPackage().PackageName() != p.PackageName() {
+				provStr = (*reposArtifacts)[0].GetPackage().PackageName()
 			}
 
 			// Convert the results in a map with all available versions of the
 			// selected packages.
 			for _, depArt := range *reposArtifacts {
-				// If the researched package is provided we need to use
-				// the name of the package that provides the requirements.
-				if provStr == "" &&
-					depArt.GetPackage().PackageName() != searchOpts.Packages[0].PackageName() {
-					provStr = depArt.GetPackage().PackageName()
-				}
-
 				s.availableArtsMap.Add(depArt)
 			}
 

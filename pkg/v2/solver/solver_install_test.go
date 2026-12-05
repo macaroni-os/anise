@@ -199,3 +199,166 @@ func TestInstallWithProvides(t *testing.T) {
 		})
 	}
 }
+
+func TestInstallProvidedByTransaction(t *testing.T) {
+	jq := pkg.NewPackageWithCatThin("utils", "jq", ">=0")
+	jqBin := pkg.NewPackageWithCatThin("app-misc", "jq-bin", ">=0")
+	devkit := pkg.NewPackageWithCatThin("dev-util", "mark-devkit", ">=0")
+
+	for _, test := range []struct {
+		name      string
+		jqVersion string
+		requested []*pkg.DefaultPackage
+		noDeps    bool
+		expected  []string
+	}{
+		{
+			name:      "provider with greater version as dependency",
+			jqVersion: "1.7.1",
+			requested: []*pkg.DefaultPackage{jq, devkit},
+			expected:  []string{"app-misc/jq-bin-1.8.2", "dev-util/mark-devkit-1.0"},
+		},
+		{
+			name:      "provider with lower version as dependency",
+			jqVersion: "1.9",
+			requested: []*pkg.DefaultPackage{jq, devkit},
+			// The provider is required: the file conflicts check
+			// will stop the installation.
+			expected: []string{"utils/jq-1.9", "app-misc/jq-bin-1.8.2", "dev-util/mark-devkit-1.0"},
+		},
+		{
+			name:      "only the provided package with provider greater",
+			jqVersion: "1.7.1",
+			requested: []*pkg.DefaultPackage{jq},
+			expected:  []string{"app-misc/jq-bin-1.8.2"},
+		},
+		{
+			name:      "only the provided package with provider lower",
+			jqVersion: "1.9",
+			requested: []*pkg.DefaultPackage{jq},
+			expected:  []string{"utils/jq-1.9"},
+		},
+		{
+			name:      "only the provided package with same version",
+			jqVersion: "1.8.2",
+			requested: []*pkg.DefaultPackage{jq},
+			expected:  []string{"utils/jq-1.8.2"},
+		},
+		{
+			name:      "provided by a requested package",
+			jqVersion: "1.7.1",
+			requested: []*pkg.DefaultPackage{jq, jqBin},
+			expected:  []string{"app-misc/jq-bin-1.8.2"},
+		},
+		{
+			name:      "provided by a requested package with nodeps",
+			jqVersion: "1.7.1",
+			requested: []*pkg.DefaultPackage{jq, jqBin},
+			noDeps:    true,
+			expected:  []string{"app-misc/jq-bin-1.8.2"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			// app-misc/jq-bin provides utils/jq 1.8.2 and it's required
+			// by dev-util/mark-devkit.
+			repo := newTestRepo(t)
+			repo.AddArtifact(pkg.NewPackageWithCatThin("utils", "jq", test.jqVersion))
+			provider := pkg.NewPackageWithCatThin("app-misc", "jq-bin", "1.8.2")
+			provider.Provides = []*pkg.DefaultPackage{
+				pkg.NewPackageWithCatThin("utils", "jq", "1.8.2"),
+			}
+			repo.AddArtifact(provider)
+			repo.AddArtifact(newPkgWithRequires("dev-util", "mark-devkit", "1.0",
+				pkg.NewPackageWithCatThin("app-misc", "jq-bin", ">=0")))
+
+			s := NewSolver(repo.Config, &SolverOpts{NoDeps: test.noDeps, IgnoreMasks: true})
+			s.SetDatabase(pkg.NewInMemoryDatabase(false))
+
+			requested := test.requested
+			install, _, err := s.Install(&requested)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := selectedNames(install)
+			if len(got) != len(test.expected) || len(install.Artifacts) != len(test.expected) {
+				t.Errorf("expected %v, got %v", test.expected, got)
+			}
+			for _, e := range test.expected {
+				if !got[e] {
+					t.Errorf("expected %s, got %v", e, got)
+				}
+			}
+		})
+	}
+}
+
+// The provided package is a dependency of a requested package:
+// the package with the greater version must be selected between
+// the provided package and the provider.
+func TestInstallProvidedByDependencies(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		jqVersion  string
+		withDevkit bool
+		expected   []string
+	}{
+		{
+			name:       "provider greater and required by another package",
+			jqVersion:  "1.7.1",
+			withDevkit: true,
+			expected: []string{
+				"app-misc/jq-bin-1.8.2", "app-admin/entities-catalog-1.0", "dev-util/mark-devkit-1.0",
+			},
+		},
+		{
+			name:      "provider greater",
+			jqVersion: "1.7.1",
+			expected:  []string{"app-misc/jq-bin-1.8.2", "app-admin/entities-catalog-1.0"},
+		},
+		{
+			name:      "provider lower",
+			jqVersion: "1.9",
+			expected:  []string{"utils/jq-1.9", "app-admin/entities-catalog-1.0"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newTestRepo(t)
+			repo.AddArtifact(pkg.NewPackageWithCatThin("utils", "jq", test.jqVersion))
+			provider := pkg.NewPackageWithCatThin("app-misc", "jq-bin", "1.8.2")
+			provider.Provides = []*pkg.DefaultPackage{
+				pkg.NewPackageWithCatThin("utils", "jq", "1.8.2"),
+			}
+			repo.AddArtifact(provider)
+			repo.AddArtifact(newPkgWithRequires("dev-util", "mark-devkit", "1.0",
+				pkg.NewPackageWithCatThin("app-misc", "jq-bin", ">=0")))
+			repo.AddArtifact(newPkgWithRequires("app-admin", "entities-catalog", "1.0",
+				pkg.NewPackageWithCatThin("utils", "jq", ">=0")))
+
+			s := NewSolver(repo.Config, &SolverOpts{IgnoreMasks: true})
+			s.SetDatabase(pkg.NewInMemoryDatabase(false))
+
+			requested := []*pkg.DefaultPackage{
+				pkg.NewPackageWithCatThin("app-admin", "entities-catalog", ">=0"),
+			}
+			if test.withDevkit {
+				requested = append(requested,
+					pkg.NewPackageWithCatThin("dev-util", "mark-devkit", ">=0"))
+			}
+			install, _, err := s.Install(&requested)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := selectedNames(install)
+			if len(got) != len(test.expected) {
+				t.Errorf("expected %v, got %v", test.expected, got)
+			}
+			for _, e := range test.expected {
+				if !got[e] {
+					t.Errorf("expected %s, got %v", e, got)
+				}
+			}
+		})
+	}
+}
