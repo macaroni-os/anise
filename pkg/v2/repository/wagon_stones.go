@@ -8,7 +8,6 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"io/ioutil"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -301,7 +300,7 @@ func (s *WagonStones) analyzeCatDir(
 	defer task.waitGroup.Done()
 
 	// Read packages directories
-	pkgsDirs, err := ioutil.ReadDir(categoryDir)
+	pkgsDirs, err := os.ReadDir(categoryDir)
 	if err != nil {
 		task.semaphore.Release(1)
 		ch <- ChannelSearchRes{
@@ -353,7 +352,7 @@ func (s *WagonStones) analyzeCatDir(
 		pkgdir := filepath.Join(categoryDir, pkgname.Name())
 
 		// Read packages directories
-		versionsDirs, err := ioutil.ReadDir(pkgdir)
+		versionsDirs, err := os.ReadDir(pkgdir)
 		if err != nil {
 			task.semaphore.Release(1)
 			ch <- ChannelSearchRes{
@@ -423,7 +422,7 @@ func (s *WagonStones) analyzePackageDir(
 
 	if fileHelper.Exists(metaJsonFile) {
 
-		data, err := ioutil.ReadFile(metaJsonFile)
+		data, err := os.ReadFile(metaJsonFile)
 		if err != nil {
 			return nil, fmt.Errorf("Error on read file %s: %s",
 				metaJsonFile, err.Error())
@@ -439,7 +438,7 @@ func (s *WagonStones) analyzePackageDir(
 	} else {
 		// Read the metadata.file
 		metaFile := filepath.Join(dir, "metadata.yaml")
-		data, err := ioutil.ReadFile(metaFile)
+		data, err := os.ReadFile(metaFile)
 		if err != nil {
 			return nil, fmt.Errorf("Error on read file %s: %s",
 				metaFile, err.Error())
@@ -718,7 +717,7 @@ func (s *WagonStones) SearchArtifacts(
 	start := time.Now()
 	repoTreeDir := filepath.Join(repoDir, "treefs")
 
-	files, err := ioutil.ReadDir(repoTreeDir)
+	files, err := os.ReadDir(repoTreeDir)
 	if err != nil {
 		return &ans, errors.New(
 			fmt.Sprintf("Error on read directory %s: %s",

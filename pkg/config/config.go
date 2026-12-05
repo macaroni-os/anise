@@ -6,7 +6,6 @@ package config
 
 import (
 	"fmt"
-	"io/ioutil"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -143,7 +142,7 @@ func (sc *AniseSystemConfig) GetSystemPkgsCacheDirPath() (ans string) {
 		cachepath = sc.PkgsCachePath
 	} else {
 		// Create dynamic cache for test suites
-		cachepath, _ = ioutil.TempDir(os.TempDir(), "cachepkgs")
+		cachepath, _ = os.MkdirTemp(os.TempDir(), "cachepkgs")
 	}
 
 	if filepath.IsAbs(cachepath) {
@@ -527,7 +526,7 @@ func (c *AniseSystemConfig) TempDir(pattern string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return ioutil.TempDir(c.TmpDirBase, pattern)
+	return os.MkdirTemp(c.TmpDirBase, pattern)
 }
 
 func (c *AniseSystemConfig) TempFile(pattern string) (*os.File, error) {
@@ -535,5 +534,5 @@ func (c *AniseSystemConfig) TempFile(pattern string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ioutil.TempFile(c.TmpDirBase, pattern)
+	return os.CreateTemp(c.TmpDirBase, pattern)
 }

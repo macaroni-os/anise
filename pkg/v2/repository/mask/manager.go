@@ -6,7 +6,6 @@ package mask
 
 import (
 	"fmt"
-	"io/ioutil"
 	"os"
 	"path"
 	"path/filepath"
@@ -58,7 +57,7 @@ func (m *PackagesMaskManager) LoadAllFiles(enabled bool) error {
 
 			Debug("Parsing Packages Mask Directory", mdir, "...")
 
-			files, err := ioutil.ReadDir(mdir)
+			files, err := os.ReadDir(mdir)
 			if err != nil {
 				Debug("Skip dir", mdir, ":", err.Error())
 				continue

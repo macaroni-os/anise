@@ -6,7 +6,7 @@ See AUTHORS and LICENSE for the license details and contributors.
 package helpers
 
 import (
-	"io/ioutil"
+	"os"
 
 	fileHelper "github.com/macaroni-os/anise/pkg/helpers/file"
 
@@ -30,7 +30,7 @@ func ChartFileS(s string) []*chart.File {
 func ChartFile(s ...string) []*chart.File {
 	files := []*chart.File{}
 	for _, c := range s {
-		raw, err := ioutil.ReadFile(c)
+		raw, err := os.ReadFile(c)
 		if err != nil {
 			return files
 		}
@@ -84,7 +84,7 @@ func UnMarshalValues(values []string) (templatedata, error) {
 		for _, bv := range reverse(values) {
 			current := templatedata{}
 
-			defBuild, err := ioutil.ReadFile(bv)
+			defBuild, err := os.ReadFile(bv)
 			if err != nil {
 				return nil, errors.Wrap(err, "rendering file "+bv)
 			}
@@ -111,7 +111,7 @@ func RenderFiles(files []*chart.File, valuesFile string, defaultFile ...string) 
 	if !fileHelper.Exists(valuesFile) {
 		return "", errors.New("file does not exist: " + valuesFile)
 	}
-	val, err := ioutil.ReadFile(valuesFile)
+	val, err := os.ReadFile(valuesFile)
 	if err != nil {
 		return "", errors.Wrap(err, "reading file: "+valuesFile)
 	}

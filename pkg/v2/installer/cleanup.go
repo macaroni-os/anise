@@ -6,7 +6,6 @@ package installer
 
 import (
 	"fmt"
-	"io/ioutil"
 	"os"
 	"path/filepath"
 
@@ -20,7 +19,7 @@ func (a *ArtifactsManager) CleanLocalPackagesCache() error {
 	// Check if cache dir exists
 	if fileHelper.Exists(a.Config.GetSystem().GetSystemPkgsCacheDirPath()) {
 
-		files, err := ioutil.ReadDir(a.Config.GetSystem().GetSystemPkgsCacheDirPath())
+		files, err := os.ReadDir(a.Config.GetSystem().GetSystemPkgsCacheDirPath())
 		if err != nil {
 			return fmt.Errorf("Error on read cachedir: %s", err.Error())
 		}
@@ -56,7 +55,7 @@ func (a *ArtifactsManager) PurgeLocalReposCache() error {
 
 	if fileHelper.Exists(reposDir) {
 
-		files, err := ioutil.ReadDir(reposDir)
+		files, err := os.ReadDir(reposDir)
 		if err != nil {
 			return fmt.Errorf("Error on read reposdir: %s", err.Error())
 		}

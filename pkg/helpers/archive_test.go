@@ -10,7 +10,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"os"
 	"path/filepath"
 
@@ -28,7 +27,7 @@ func prepareUntarSourceDirectory(numberOfFiles int, targetPath string, makeLinks
 	fileData := []byte("fooo")
 	for n := 0; n < numberOfFiles; n++ {
 		fileName := fmt.Sprintf("file-%d", n)
-		if err := ioutil.WriteFile(filepath.Join(targetPath, fileName), fileData, 0700); err != nil {
+		if err := os.WriteFile(filepath.Join(targetPath, fileName), fileData, 0700); err != nil {
 			return 0, err
 		}
 		if makeLinks {
@@ -87,18 +86,18 @@ var _ = Describe("Helpers Archive", func() {
 
 		It("Detect existing and not-existing files", func() {
 
-			archiveSourceDir, err := ioutil.TempDir("", "archive-source")
+			archiveSourceDir, err := os.MkdirTemp("", "archive-source")
 			Expect(err).ToNot(HaveOccurred())
 			defer os.RemoveAll(archiveSourceDir)
 
 			_, err = prepareUntarSourceDirectory(10, archiveSourceDir, false)
 			Expect(err).ToNot(HaveOccurred())
 
-			targetDir, err := ioutil.TempDir("", "archive-target")
+			targetDir, err := os.MkdirTemp("", "archive-target")
 			Expect(err).ToNot(HaveOccurred())
 			defer os.RemoveAll(targetDir)
 
-			tarballDir, err := ioutil.TempDir("", "tarball")
+			tarballDir, err := os.MkdirTemp("", "tarball")
 			Expect(err).ToNot(HaveOccurred())
 			defer os.RemoveAll(tarballDir)
 

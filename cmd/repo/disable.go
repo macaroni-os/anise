@@ -6,7 +6,6 @@ package cmd_repo
 
 import (
 	"fmt"
-	"io/ioutil"
 	"os"
 
 	cfg "github.com/macaroni-os/anise/pkg/config"
@@ -64,7 +63,7 @@ func NewRepoDisableCommand(config *cfg.AniseConfig) *cobra.Command {
 					continue
 				}
 
-				err = ioutil.WriteFile(repo.File, data, os.ModePerm)
+				err = os.WriteFile(repo.File, data, os.ModePerm)
 				if err != nil {
 					Error(fmt.Sprintf(
 						"Error on disable repository %s: %s",

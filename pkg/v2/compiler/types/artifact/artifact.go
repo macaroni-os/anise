@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"os"
 	"path"
 	"path/filepath"
@@ -375,7 +374,7 @@ func (a *PackageArtifact) WriteMetadataYaml(dst string) error {
 		return errors.Wrap(err, "While marshalling for PackageArtifact YAML")
 	}
 
-	err = ioutil.WriteFile(dst, data, os.ModePerm)
+	err = os.WriteFile(dst, data, os.ModePerm)
 	if err != nil {
 		return errors.Wrap(err, "While writing PackageArtifact YAML")
 	}
@@ -396,7 +395,7 @@ func (a *PackageArtifact) WriteMetadataJson(dst string) error {
 		return errors.Wrap(err, "While marshalling for PackageArtifact JSON")
 	}
 
-	err = ioutil.WriteFile(dst, data, os.ModePerm)
+	err = os.WriteFile(dst, data, os.ModePerm)
 	if err != nil {
 		return errors.Wrap(err, "While writing PackageArtifact JSON")
 	}
@@ -444,7 +443,7 @@ func (a *PackageArtifact) WriteYaml(dst string) error {
 		return errors.Wrap(err, "While marshalling for PackageArtifact YAML")
 	}
 
-	err = ioutil.WriteFile(dst, data, os.ModePerm)
+	err = os.WriteFile(dst, data, os.ModePerm)
 	if err != nil {
 		return errors.Wrap(err, "While writing PackageArtifact YAML")
 	}

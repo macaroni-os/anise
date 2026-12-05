@@ -5,7 +5,7 @@ See AUTHORS and LICENSE for the license details and contributors.
 package installer
 
 import (
-	"io/ioutil"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -35,7 +35,7 @@ func LoadConfigProtectConfs(c *AniseConfig) error {
 
 		Debug("Parsing Config Protect Directory", cdir, "...")
 
-		files, err := ioutil.ReadDir(cdir)
+		files, err := os.ReadDir(cdir)
 		if err != nil {
 			Debug("Skip dir", cdir, ":", err.Error())
 			continue
@@ -51,7 +51,7 @@ func LoadConfigProtectConfs(c *AniseConfig) error {
 				continue
 			}
 
-			content, err := ioutil.ReadFile(path.Join(cdir, file.Name()))
+			content, err := os.ReadFile(path.Join(cdir, file.Name()))
 			if err != nil {
 				Warning("On read file", file.Name(), ":", err.Error())
 				Warning("File", file.Name(), "skipped.")

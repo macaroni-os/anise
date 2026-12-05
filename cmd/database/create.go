@@ -5,7 +5,7 @@ See AUTHORS and LICENSE for the license details and contributors.
 package cmd_database
 
 import (
-	"io/ioutil"
+	"os"
 
 	"github.com/macaroni-os/anise/pkg/config"
 	. "github.com/macaroni-os/anise/pkg/logger"
@@ -41,7 +41,7 @@ For reference, inspect a "metadata.yaml" file generated while running "anise-bui
 			systemDB := aManager.Database
 
 			for _, a := range args {
-				dat, err := ioutil.ReadFile(a)
+				dat, err := os.ReadFile(a)
 				if err != nil {
 					Fatal("Failed reading ", a, ": ", err.Error())
 				}

@@ -6,7 +6,6 @@ See AUTHORS and LICENSE for the license details and contributors.
 package pkg_test
 
 import (
-	"io/ioutil"
 	"os"
 	"strconv"
 
@@ -21,13 +20,13 @@ var _ = Describe("Database  benchmark", func() {
 
 		a := NewPackage("A", ">=1.0", []*DefaultPackage{}, []*DefaultPackage{})
 
-		tmpfile, _ := ioutil.TempFile(os.TempDir(), "tests")
+		tmpfile, _ := os.CreateTemp(os.TempDir(), "tests")
 		defer os.Remove(tmpfile.Name()) // clean up
 		var db PackageSet
 
 		BeforeEach(func() {
 
-			tmpfile, _ = ioutil.TempFile(os.TempDir(), "tests")
+			tmpfile, _ = os.CreateTemp(os.TempDir(), "tests")
 			defer os.Remove(tmpfile.Name()) // clean up
 			db = NewBoltDatabase(tmpfile.Name())
 			if os.Getenv("BENCHMARK_TESTS") != "true" {
@@ -72,13 +71,13 @@ var _ = Describe("Database  benchmark", func() {
 
 		a := NewPackage("A", ">=1.0", []*DefaultPackage{}, []*DefaultPackage{})
 
-		tmpfile, _ := ioutil.TempFile(os.TempDir(), "tests")
+		tmpfile, _ := os.CreateTemp(os.TempDir(), "tests")
 		defer os.Remove(tmpfile.Name()) // clean up
 		var db PackageSet
 
 		BeforeEach(func() {
 
-			tmpfile, _ = ioutil.TempFile(os.TempDir(), "tests")
+			tmpfile, _ = os.CreateTemp(os.TempDir(), "tests")
 			defer os.Remove(tmpfile.Name()) // clean up
 			db = NewInMemoryDatabase(false)
 			if os.Getenv("BENCHMARK_TESTS") != "true" {

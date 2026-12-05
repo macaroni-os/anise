@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/ioutil"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -965,7 +965,7 @@ func (p *DefaultPackage) GetRuntimePackage() (*DefaultPackage, error) {
 	var r *DefaultPackage
 	if p.IsCollection() {
 		collectionFile := filepath.Join(p.Path, PackageCollectionFile)
-		dat, err := ioutil.ReadFile(collectionFile)
+		dat, err := os.ReadFile(collectionFile)
 		if err != nil {
 			return r, errors.Wrapf(err, "failed while reading '%s'", collectionFile)
 		}
@@ -981,7 +981,7 @@ func (p *DefaultPackage) GetRuntimePackage() (*DefaultPackage, error) {
 		}
 	} else {
 		definitionFile := filepath.Join(p.Path, PackageDefinitionFile)
-		dat, err := ioutil.ReadFile(definitionFile)
+		dat, err := os.ReadFile(definitionFile)
 		if err != nil {
 			return r, errors.Wrapf(err, "failed while reading '%s'", definitionFile)
 		}
