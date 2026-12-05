@@ -372,24 +372,20 @@ func (w *WagonFactory) createCompilerTreeTarball(opts *WagonFactoryOpts,
 	// correctly.
 	topts.Close()
 
-	// Generate sha of the tarball
-	tarballSha, err := fileHelper.Sha256Sum(tarball)
+	// Generate checksums of the tarball
+	err = document.Checksums.GenerateFile(tarball, artifact.DefaultHashes)
 	if err != nil {
 		return nil, err
 	}
 
-	document.Checksums[string(artifact.SHA256)] = tarballSha
-
 	Debug(fmt.Sprintf("[%s] Generated %s with sha256 %s",
-		w.Repository.Name, tarball, tarballSha))
+		w.Repository.Name, tarball, document.Checksums[string(artifact.SHA256)]))
 
 	return document, nil
 }
 
 func (w *WagonFactory) createTreeTarball(opts *WagonFactoryOpts,
 	treefsDir string) (*wagon.WagonDocument, error) {
-	tarballSha := ""
-
 	tarball := filepath.Join(opts.OutputDir, opts.TreeFilename)
 	document := wagon.NewWagonDocument(opts.TreeFilename)
 
@@ -446,16 +442,14 @@ func (w *WagonFactory) createTreeTarball(opts *WagonFactoryOpts,
 	// correctly.
 	topts.Close()
 
-	// Generate sha of the tarball
-	tarballSha, err = fileHelper.Sha256Sum(tarball)
+	// Generate checksums of the tarball
+	err = document.Checksums.GenerateFile(tarball, artifact.DefaultHashes)
 	if err != nil {
 		return nil, err
 	}
 
-	document.Checksums[string(artifact.SHA256)] = tarballSha
-
 	Debug(fmt.Sprintf("[%s] Generated %s with sha256 %s",
-		w.Repository.Name, tarball, tarballSha))
+		w.Repository.Name, tarball, document.Checksums[string(artifact.SHA256)]))
 
 	return document, nil
 }

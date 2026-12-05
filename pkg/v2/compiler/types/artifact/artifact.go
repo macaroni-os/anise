@@ -60,6 +60,11 @@ type PackageArtifact struct {
 
 	ToGenerate bool           `json:"-" yaml:"-"`
 	Metadata   *ExtraMetadata `json:"-" yaml:"-"`
+
+	// Checksums calculated on download. If available they are
+	// used by Verify to avoid reading the file again, otherwise
+	// they are calculated by Verify reading the file.
+	downloadChecksums Checksums
 }
 
 func (p *PackageArtifact) SetBuildImageHash(h string)       { p.BuildImageHash = h }
@@ -267,17 +272,30 @@ func (a *PackageArtifact) Hash() error {
 	return a.Checksums.Generate(a)
 }
 
+// SetDownloadChecksums sets the checksums calculated on download
+// of the file available in CachePath.
+func (a *PackageArtifact) SetDownloadChecksums(c Checksums) {
+	a.downloadChecksums = c
+}
+
 func (a *PackageArtifact) Verify() error {
-	sum := Checksums{}
-	if err := sum.Generate(a); err != nil {
-		return err
+	if len(a.downloadChecksums) == 0 {
+		algos := a.Checksums.VerificationHashes()
+		if len(algos) == 0 {
+			// POST: nothing to verify.
+			return nil
+		}
+
+		// Calculate only the algorithms available in the artifact
+		// reading the file.
+		sums := Checksums{}
+		if err := sums.GenerateFile(a.CachePath, algos); err != nil {
+			return err
+		}
+		a.SetDownloadChecksums(sums)
 	}
 
-	if err := sum.Compare(a.Checksums); err != nil {
-		return err
-	}
-
-	return nil
+	return a.downloadChecksums.Compare(a.Checksums)
 }
 
 func (a *PackageArtifact) GetRepository() string {

@@ -7,65 +7,52 @@ package file
 // Code from macaroni-os/mark-devkit project
 
 import (
-	"crypto/md5"
-	"crypto/sha512"
 	"fmt"
-	"hash"
 	"io"
 	"os"
 
-	"golang.org/x/crypto/blake2b"
+	"github.com/geaaru/tar-formers/pkg/tools"
 )
 
 type FileHashesReader struct {
-	fd      *os.File
-	sha512  hash.Hash
-	blake2b hash.Hash
-	md5     hash.Hash
-	size    int64
+	fd     *os.File
+	hashes *tools.FileHashesWriter
 }
 
+// NewFileHashesReader creates a reader that calculates
+// the md5, sha512 and blake2b hashes.
 func NewFileHashesReader(file string) (*FileHashesReader, error) {
+	return NewFileHashesReaderWithHashes(file, tools.DefaultFileHashes())
+}
+
+// NewFileHashesReaderWithHashes creates a reader that calculates
+// the hashes of the algorithms in input.
+func NewFileHashesReaderWithHashes(file string, algos []string) (*FileHashesReader, error) {
+	hashes, err := tools.NewFileHashesWriterWithHashes(algos)
+	if err != nil {
+		return nil, err
+	}
+
 	fd, err := os.Open(file)
 	if err != nil {
 		return nil, fmt.Errorf("error on open file %s: %s",
 			file, err.Error())
 	}
-	bhash, _ := blake2b.New512([]byte{})
+
 	return &FileHashesReader{
-		fd:      fd,
-		md5:     md5.New(),
-		sha512:  sha512.New(),
-		blake2b: bhash,
-		size:    int64(0),
+		fd:     fd,
+		hashes: hashes,
 	}, nil
 }
 
 func (f *FileHashesReader) Read(b []byte) (int, error) {
 	n, err := f.fd.Read(b)
-	if err != nil {
-		return n, err
-	}
-
 	if n > 0 {
-
-		// Increment byte counter
-		f.size += int64(n)
-
-		// Update md5
-		_, err = f.md5.Write(b[:n])
-		if err != nil {
-			return n, err
+		// Update the hashes also when the read returns
+		// data and an error.
+		if _, errHash := f.hashes.Write(b[:n]); errHash != nil {
+			return n, errHash
 		}
-
-		// Update sha512
-		_, err = f.sha512.Write(b[:n])
-		if err != nil {
-			return n, err
-		}
-
-		// Update blake2b
-		_, err = f.blake2b.Write(b[:n])
 	}
 
 	return n, err
@@ -76,23 +63,38 @@ func (f *FileHashesReader) Close() error {
 }
 
 func (f *FileHashesReader) Size() int64 {
-	return f.size
+	return f.hashes.Size()
 }
 
 func (f *FileHashesReader) MD5() string {
-	return fmt.Sprintf("%x", f.md5.Sum(nil))
+	return f.hashes.MD5()
+}
+
+func (f *FileHashesReader) Sha256() string {
+	return f.hashes.Sha256()
 }
 
 func (f *FileHashesReader) Sha512() string {
-	return fmt.Sprintf("%x", f.sha512.Sum(nil))
+	return f.hashes.Sha512()
 }
 
 func (f *FileHashesReader) Blake2b() string {
-	return fmt.Sprintf("%x", f.blake2b.Sum(nil))
+	return f.hashes.Blake2b()
+}
+
+// Checksums returns the hex sum of all the calculated algorithms.
+func (f *FileHashesReader) Checksums() map[string]string {
+	return f.hashes.Checksums()
 }
 
 func GetFileHashes(f string) (*FileHashesReader, error) {
-	reader, err := NewFileHashesReader(f)
+	return GetFileHashesWithAlgos(f, tools.DefaultFileHashes())
+}
+
+// GetFileHashesWithAlgos reads the file and calculates the
+// hashes of the algorithms in input.
+func GetFileHashesWithAlgos(f string, algos []string) (*FileHashesReader, error) {
+	reader, err := NewFileHashesReaderWithHashes(f, algos)
 	if err != nil {
 		return nil, err
 	}
