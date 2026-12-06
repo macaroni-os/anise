@@ -29,6 +29,7 @@ const (
 	prMidNum
 	prExtendNumLet
 	prALetter
+	prALetterExtendedPictographic
 	prFormat
 	prHebrewLetter
 	prKatakana
@@ -80,6 +81,12 @@ const (
 	prCB
 	prRI
 	prEM
+	prHH
+	prAK
+	prVI
+	prAS
+	prVF
+	prAP
 	prN
 	prNa
 	prA
@@ -87,6 +94,14 @@ const (
 	prH
 	prF
 	prEmojiPresentation
+)
+
+// Indic conjunct properties to be merged with the other Unicode properties.
+const (
+	prInCBLinker = (iota + 1) << 7 // 7th bit because 128 is larger than the highest pr value above.
+	prInCBConsonant
+	prInCBExtend
+	prInCBMask = 0b11 << 7
 )
 
 // Unicode General Categories. Only the ones needed in the context of this
@@ -123,6 +138,7 @@ const (
 	gcCn
 	gcCs
 	gcCo
+	gcLt
 )
 
 // Special code points.
@@ -160,9 +176,49 @@ func property(dictionary [][3]int, r rune) int {
 	return propertySearch(dictionary, r)[2]
 }
 
-// propertyWithGenCat returns the Unicode property value and General Category
-// (see constants above) of the given code point.
-func propertyWithGenCat(dictionary [][4]int, r rune) (property, generalCategory int) {
-	entry := propertySearch(dictionary, r)
+// propertyLineBreak returns the Unicode property value and General Category
+// (see constants above) of the given code point, as listed in the line break
+// code points table, while fast tracking ASCII digits and letters.
+func propertyLineBreak(r rune) (property, generalCategory int) {
+	if r >= 'a' && r <= 'z' {
+		return prAL, gcLl
+	}
+	if r >= 'A' && r <= 'Z' {
+		return prAL, gcLu
+	}
+	if r >= '0' && r <= '9' {
+		return prNU, gcNd
+	}
+	entry := propertySearch(lineBreakCodePoints, r)
 	return entry[2], entry[3]
+}
+
+// propertyGraphemes returns the Unicode grapheme cluster property value of the
+// given code point while fast tracking ASCII characters.
+func propertyGraphemes(r rune) int {
+	if r >= 0x20 && r <= 0x7e {
+		return prAny
+	}
+	if r == 0x0a {
+		return prLF
+	}
+	if r == 0x0d {
+		return prCR
+	}
+	if r >= 0 && r <= 0x1f || r == 0x7f {
+		return prControl
+	}
+	return property(graphemeCodePoints, r) | property(indicConjunct, r)
+}
+
+// propertyEastAsianWidth returns the Unicode East Asian Width property value of
+// the given code point while fast tracking ASCII characters.
+func propertyEastAsianWidth(r rune) int {
+	if r >= 0x20 && r <= 0x7e {
+		return prNa
+	}
+	if r >= 0 && r <= 0x1f || r == 0x7f {
+		return prN
+	}
+	return property(eastAsianWidth, r)
 }
