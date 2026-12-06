@@ -14,7 +14,6 @@ import (
 	cfg "github.com/macaroni-os/anise/pkg/config"
 	wagon "github.com/macaroni-os/anise/pkg/v2/repository"
 
-	"github.com/olekukonko/tablewriter"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )
@@ -105,24 +104,17 @@ func NewQueryBelongsCommand(config *cfg.AniseConfig) *cobra.Command {
 
 				if tableMode {
 
-					table := tablewriter.NewWriter(os.Stdout)
-					table.SetBorders(tablewriter.Border{Left: true, Top: false, Right: true, Bottom: false})
-					table.SetCenterSeparator("|")
-					table.SetAlignment(tablewriter.ALIGN_LEFT)
-					table.SetHeader([]string{
-						"Package", "Version", "Repository",
-					})
-					table.SetAutoWrapText(false)
-
+					rows := []util.PackageRow{}
 					for _, s := range *res {
-						table.Append([]string{
-							fmt.Sprintf("%s/%s", s.Category, s.Name),
-							s.Version,
-							s.Repository,
+						rows = append(rows, util.PackageRow{
+							Category:   s.Category,
+							Name:       s.Name,
+							Version:    s.Version,
+							Repository: s.Repository,
 						})
 					}
 
-					table.Render()
+					util.PrintPackagesTable(rows, config.GetLogging().Color)
 				} else {
 					for _, s := range *res {
 						if quiet {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/macaroni-os/anise/pkg/helpers/progress"
 	. "github.com/macaroni-os/anise/pkg/logger"
 	artifact "github.com/macaroni-os/anise/pkg/v2/compiler/types/artifact"
 	wagon "github.com/macaroni-os/anise/pkg/v2/repository"
@@ -93,6 +94,10 @@ func (m *ArtifactsManager) downloadArtifacts(arts []*artifact.PackageArtifact,
 		})
 	}
 
+	// Show the progress bars of the downloads (only on terminal).
+	ui := progress.NewDownloads(m.Config.GetLogging().Color)
+	ui.Start()
+
 	var wg sync.WaitGroup
 	var mutex sync.Mutex
 
@@ -120,6 +125,7 @@ func (m *ArtifactsManager) downloadArtifacts(arts []*artifact.PackageArtifact,
 	}
 
 	wg.Wait()
+	ui.Stop()
 
 	if fail {
 		return errors.New("Error on download phase.")
@@ -187,7 +193,8 @@ func (m *ArtifactsManager) downloadArtifact(c wagon.Client,
 
 	err := m.downloadPackageWithClient(c, art, msg)
 	if err != nil {
-		fmt.Println(fmt.Sprintf(
+		// Using the logger to print the message above the progress bars.
+		Msg("error", true, true, fmt.Sprintf(
 			"Error on download artifact %s: %s",
 			art.GetPackage().HumanReadableString(),
 			err.Error()))

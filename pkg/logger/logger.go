@@ -29,6 +29,33 @@ var z *zap.Logger = nil
 var aurora Aurora = nil
 var spinnerLock = sync.Mutex{}
 
+// printer, if defined, receives the lines to print instead of the
+// stdout. It's used when an interactive UI owns the terminal.
+var printer func(string) = nil
+var printerLock = sync.RWMutex{}
+
+// SetPrinter sets the function used to print the messages.
+// With nil the messages are printed to stdout.
+func SetPrinter(f func(string)) {
+	printerLock.Lock()
+	defer printerLock.Unlock()
+	printer = f
+}
+
+// Println prints the message through the printer if defined or
+// to stdout.
+func Println(msg string) {
+	printerLock.RLock()
+	f := printer
+	printerLock.RUnlock()
+
+	if f != nil {
+		f(msg)
+	} else {
+		fmt.Println(msg)
+	}
+}
+
 func NewSpinner() {
 	if s == nil {
 		s = spinner.New(
@@ -251,7 +278,7 @@ func Msg(level string, withoutColor, ln bool, msg ...interface{}) {
 	}
 
 	if ln {
-		fmt.Println(levelMsg)
+		Println(levelMsg)
 	} else {
 		fmt.Print(levelMsg)
 	}

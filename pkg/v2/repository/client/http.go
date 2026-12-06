@@ -19,13 +19,13 @@ import (
 
 	"github.com/macaroni-os/anise/pkg/config"
 	fileHelper "github.com/macaroni-os/anise/pkg/helpers/file"
+	"github.com/macaroni-os/anise/pkg/helpers/progress"
 	. "github.com/macaroni-os/anise/pkg/logger"
 	"github.com/macaroni-os/anise/pkg/v2/compiler/types/artifact"
 	"github.com/pkg/errors"
 
 	"github.com/geaaru/rest-guard/pkg/guard"
 	"github.com/geaaru/rest-guard/pkg/specs"
-	"github.com/schollz/progressbar/v3"
 )
 
 type HttpClient struct {
@@ -193,30 +193,6 @@ func (c *HttpClient) prepareTicket(rg *guard.RestGuard,
 	return t, nil
 }
 
-func (c *HttpClient) newProgressBar(size int64, msg string) *progressbar.ProgressBar {
-	return progressbar.NewOptions64(
-		size,
-		progressbar.OptionSetDescription(
-			Emojize(fmt.Sprintf("[green]:package:%s # [reset]",
-				msg,
-			))),
-		progressbar.OptionEnableColorCodes(c.Config.GetLogging().Color),
-		progressbar.OptionClearOnFinish(),
-		progressbar.OptionShowBytes(true),
-		progressbar.OptionShowCount(),
-		progressbar.OptionSetPredictTime(true),
-		progressbar.OptionFullWidth(),
-		progressbar.OptionThrottle(300*time.Millisecond),
-		progressbar.OptionSetTheme(progressbar.Theme{
-			Saucer:        "[white]=[reset]",
-			SaucerHead:    "[white]>[reset]",
-			SaucerPadding: " ",
-			BarStart:      "[",
-			BarEnd:        "]",
-		}),
-	)
-}
-
 func Round(input float64) float64 {
 	if input < 0 {
 		return math.Ceil(input - 0.5)
@@ -263,11 +239,16 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 		hashes = append(hashes, string(artifact.SHA256))
 	}
 
-	var bar *progressbar.ProgressBar
+	// The bar is shown only if the downloads UI is active.
+	var bar *progress.Bar
+	ui := progress.Current()
 	opts := &specs.DownloadOpts{
 		Hashes: hashes,
 		WriterCb: func(t *specs.RestTicket) (io.Writer, error) {
-			bar = c.newProgressBar(t.Response.ContentLength, msg)
+			if ui == nil {
+				return nil, nil
+			}
+			bar = ui.NewBar(msg, t.Response.ContentLength)
 			return bar, nil
 		},
 	}
