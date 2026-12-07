@@ -162,46 +162,48 @@ func (g *RestGuard) CreateRequest(t *specs.RestTicket, method, path string) (*ht
 	return req, nil
 }
 
+// retryTicket marks the current node as failed and prepares the
+// request of the ticket for the next attempt.
+func (g *RestGuard) retryTicket(t *specs.RestTicket, closeResponse bool) error {
+	t.Retries++
+	currReq := t.Request
+	t.AddFail(t.Node)
+	if g.RetryCb != nil {
+		node, err := g.RetryCb(g, t)
+		if err != nil {
+			return err
+		}
+		t.Node = node
+	} else {
+		t.Node = nil
+	}
+	// The last response remains available to the caller when retries are exhausted.
+	if closeResponse && t.Retries <= t.Service.Retries && t.Response != nil && t.Response.Body != nil {
+		t.Response.Body.Close()
+		t.Response = nil
+	}
+	newReq, err := g.CreateRequest(t, currReq.Method, t.Path)
+	if err != nil {
+		return err
+	}
+	newReq.Header = currReq.Header
+
+	if t.FailedNodes.HasNode(t.Node) && t.Service.RetryIntervalMs > 0 {
+		sleepms, err := time.ParseDuration(fmt.Sprintf(
+			"%dms", t.Service.RetryIntervalMs))
+		if err != nil {
+			return err
+		}
+		time.Sleep(sleepms)
+	}
+
+	return nil
+}
+
 func (g *RestGuard) doClient(c *http.Client, t *specs.RestTicket) error {
 	var ans error = nil
 
 	ctx := context.Background()
-
-	handleRetry := func(closeResponse bool) error {
-		t.Retries++
-		currReq := t.Request
-		t.AddFail(t.Node)
-		if g.RetryCb != nil {
-			node, err := g.RetryCb(g, t)
-			if err != nil {
-				return err
-			}
-			t.Node = node
-		} else {
-			t.Node = nil
-		}
-		// The last response remains available to the caller when retries are exhausted.
-		if closeResponse && t.Retries <= t.Service.Retries && t.Response != nil && t.Response.Body != nil {
-			t.Response.Body.Close()
-			t.Response = nil
-		}
-		newReq, err := g.CreateRequest(t, currReq.Method, t.Path)
-		if err != nil {
-			return err
-		}
-		newReq.Header = currReq.Header
-
-		if t.FailedNodes.HasNode(t.Node) && t.Service.RetryIntervalMs > 0 {
-			sleepms, err := time.ParseDuration(fmt.Sprintf(
-				"%dms", t.Service.RetryIntervalMs))
-			if err != nil {
-				return err
-			}
-			time.Sleep(sleepms)
-		}
-
-		return nil
-	}
 
 	var lastResp *http.Response = nil
 
@@ -224,7 +226,7 @@ func (g *RestGuard) doClient(c *http.Client, t *specs.RestTicket) error {
 		}
 		if err != nil {
 			ans = err
-			err = handleRetry(false)
+			err = g.retryTicket(t, false)
 			if err != nil {
 				return err
 			}
@@ -237,7 +239,7 @@ func (g *RestGuard) doClient(c *http.Client, t *specs.RestTicket) error {
 				} else {
 					ans = errors.New("Received invalid response")
 				}
-				err = handleRetry(true)
+				err = g.retryTicket(t, true)
 				if err != nil {
 					return err
 				}

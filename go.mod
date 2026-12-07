@@ -21,7 +21,7 @@ require (
 	github.com/docker/distribution v2.8.3+incompatible // indirect
 	github.com/docker/go-units v0.5.0
 	github.com/geaaru/pkgs-checker v0.17.1
-	github.com/geaaru/rest-guard v0.9.0
+	github.com/geaaru/rest-guard v0.9.1
 	github.com/geaaru/tar-formers v0.12.0
 	github.com/ghodss/yaml v1.0.0
 	github.com/gofrs/flock v0.13.0

@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	RGuardVersion = "0.9.0"
+	RGuardVersion = "0.9.1"
 )
 
 func NewConfig() *RestGuardConfig {

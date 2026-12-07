@@ -155,46 +155,89 @@ func (g *RestGuard) DoDownloadWithOpts(t *specs.RestTicket, artefactPath string,
 		algos = specs.DefaultDownloadHashes()
 	}
 
-	artefactWriter, err := NewArtefactWriterWithHashes(artefactPath, algos)
-	if err != nil {
-		return nil, err
-	}
-	defer artefactWriter.Close()
+	// The writer of the current attempt. On retry the file is
+	// recreated and the hashes are reset.
+	var artefactWriter *ArtefactWriter
+	defer func() {
+		if artefactWriter != nil {
+			artefactWriter.Close()
+		}
+	}()
 
-	err = g.doClient(g.Client, t)
-	if err != nil {
-		defer os.Remove(artefactPath)
-		return nil, err
-	}
+	for {
+		var err error
+		artefactWriter, err = NewArtefactWriterWithHashes(artefactPath, algos)
+		if err != nil {
+			return nil, err
+		}
 
-	if t.Response == nil {
-		defer os.Remove(artefactPath)
-		return nil, fmt.Errorf("invalid response received")
-	}
-
-	if t.Response.StatusCode != 200 {
-		defer os.Remove(artefactPath)
-		return nil, fmt.Errorf("received response code %d", t.Response.StatusCode)
-	}
-
-	var writer io.Writer = artefactWriter
-	if opts.WriterCb != nil {
-		extraWriter, err := opts.WriterCb(t)
+		err = g.doClient(g.Client, t)
 		if err != nil {
 			defer os.Remove(artefactPath)
 			return nil, err
 		}
-		if extraWriter != nil {
-			writer = io.MultiWriter(artefactWriter, extraWriter)
-		}
-	}
 
-	// Read response and write file
-	_, err = io.Copy(writer, t.Response.Body)
-	if err != nil {
-		defer os.Remove(artefactPath)
-		return nil, fmt.Errorf("error on writing file %s: %s",
-			artefactPath, err.Error())
+		if t.Response == nil {
+			defer os.Remove(artefactPath)
+			return nil, fmt.Errorf("invalid response received")
+		}
+
+		if t.Response.StatusCode != 200 {
+			defer os.Remove(artefactPath)
+			return nil, fmt.Errorf("received response code %d", t.Response.StatusCode)
+		}
+
+		var writer io.Writer = artefactWriter
+		if opts.WriterCb != nil {
+			extraWriter, err := opts.WriterCb(t)
+			if err != nil {
+				defer os.Remove(artefactPath)
+				return nil, err
+			}
+			if extraWriter != nil {
+				writer = io.MultiWriter(artefactWriter, extraWriter)
+			}
+		}
+
+		// Read response and write file. The errors of the node
+		// (readErr) are kept separate from the local errors (writeErr)
+		// because only the first ones could be resolved with a retry.
+		var readErr, writeErr error
+		buf := make([]byte, 32*1024)
+		for readErr == nil && writeErr == nil {
+			var n int
+			n, readErr = t.Response.Body.Read(buf)
+			if n > 0 {
+				_, writeErr = writer.Write(buf[:n])
+			}
+		}
+
+		if writeErr != nil {
+			defer os.Remove(artefactPath)
+			return nil, fmt.Errorf("error on writing file %s: %s",
+				artefactPath, writeErr.Error())
+		}
+
+		if readErr == io.EOF {
+			break
+		}
+
+		// The node has closed the response before the end (for example
+		// with an unexpected EOF). Retry with the next node if the
+		// retries of the service are not exhausted.
+		if t.Retries >= t.Service.Retries {
+			defer os.Remove(artefactPath)
+			return nil, fmt.Errorf("error on reading response for file %s: %s",
+				artefactPath, readErr.Error())
+		}
+
+		artefactWriter.Close()
+		artefactWriter = nil
+		err = g.retryTicket(t, true)
+		if err != nil {
+			defer os.Remove(artefactPath)
+			return nil, err
+		}
 	}
 
 	ans := &specs.RestArtefact{
