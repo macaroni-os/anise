@@ -12,7 +12,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/macaroni-os/anise/pkg/config"
@@ -141,6 +143,77 @@ func TestHttpClientDownloadArtifact(t *testing.T) {
 			os.Remove(cacheFile)
 			if err := a.Verify(); err != nil {
 				t.Errorf("unexpected verify error: %s", err.Error())
+			}
+		})
+	}
+}
+
+func TestHttpClientDownloadArtifactTruncatedBody(t *testing.T) {
+	const payload = "package content"
+	for _, tc := range []struct {
+		name      string
+		responses []int // -1 is a test marker for a truncated HTTP 200.
+		wantFail  bool
+	}{
+		{"next mirror", []int{-1, 200}, false},
+		{"shares the header retry budget", []int{503, -1, 200}, false},
+		{"exhausts the retry budget", []int{-1, -1}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hits := make([]atomic.Int32, len(tc.responses))
+			urls := make([]string, 0, len(tc.responses))
+			for idx, response := range tc.responses {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					hits[idx].Add(1)
+					if r.Header.Get("Authorization") != "token test-token" {
+						t.Error("authorization not preserved across mirrors")
+					}
+					switch response {
+					case -1:
+						w.Header().Set("Content-Length", fmt.Sprint(len(payload)))
+						w.WriteHeader(http.StatusOK)
+						fmt.Fprint(w, payload[:4])
+					case 200:
+						fmt.Fprint(w, payload)
+					default:
+						w.WriteHeader(response)
+					}
+				}))
+				t.Cleanup(srv.Close)
+				urls = append(urls, srv.URL)
+			}
+			client := newHttpTestClient(t, urls, map[string]string{"token": "test-token"})
+			client.Config.General.ClientRetries = len(urls) - 1
+			a := artifact.NewPackageArtifact("package.tar.zst")
+			a.Checksums = artifact.Checksums{"sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))}
+			err := client.DownloadArtifact(a, "test")
+			for idx := range hits {
+				if n := hits[idx].Load(); n != 1 {
+					t.Errorf("mirror %d: got %d requests, want one", idx, n)
+				}
+			}
+			cache := filepath.Join(client.Config.GetSystem().GetSystemPkgsCacheDirPath(), "package.tar.zst")
+			if _, err := os.Stat(cache + ".part"); !os.IsNotExist(err) {
+				t.Errorf("staging file was not cleaned: %v", err)
+			}
+			if tc.wantFail {
+				if err == nil || !strings.Contains(err.Error(), "unexpected EOF") {
+					t.Errorf("expected a truncated download error, got %v", err)
+				}
+				if _, err := os.Stat(cache); !os.IsNotExist(err) {
+					t.Errorf("unexpected cache file: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(cache)
+			if err != nil || string(data) != payload {
+				t.Fatalf("unexpected cache data %q, err=%v", data, err)
+			}
+			if err := a.Verify(); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
