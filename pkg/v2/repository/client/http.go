@@ -248,6 +248,11 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 			if ui == nil {
 				return nil, nil
 			}
+			// On retry of a truncated download Rest Guard calls
+			// again the callback. Remove the bar of the failed attempt.
+			if bar != nil {
+				bar.Finish()
+			}
 			bar = ui.NewBar(msg, t.Response.ContentLength)
 			return bar, nil
 		},
