@@ -183,14 +183,11 @@
 #   solving. Defaults to empty (none). Available: qlearning
 #   type: ""
 #
-#   Solver agent learning rate. 0.1 to 1.0
-#   rate: 0.7
-#
-#   Learning discount factor.
-#   discount: 1.0
-#
-#   Number of overall attempts that the solver has available before bailing out.
-#   max_attempts: 9000
+#   Max number of combinations of versions that the solver analyzes on
+#   install before bailing out. A higher value could find a solution when
+#   there are a lot of incompatible versions but requires more time.
+#   With a value equal or lower than 0 the default value is used.
+#   max_attempts: 50
 #
 # ---------------------------------------------
 # Subsets section configuration
