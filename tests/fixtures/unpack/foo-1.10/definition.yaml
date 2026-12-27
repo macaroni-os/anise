@@ -1,0 +1,7 @@
+category: "test"
+name: "foo"
+version: "1.10"
+requires:
+- category: "test"
+  name: "missing"
+  version: ">=0"
