@@ -15,9 +15,41 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/spf13/viper"
 )
 
 var _ = Describe("Config", func() {
+
+	Context("Solver options", func() {
+
+		load := func(data string) *config.AniseConfig {
+			v := viper.New()
+			v.SetConfigType("yaml")
+			Expect(v.ReadConfig(strings.NewReader(data))).To(Succeed())
+			cfg := config.NewAniseConfig(v)
+			Expect(v.Unmarshal(cfg)).To(Succeed())
+			return cfg
+		}
+
+		It("Use the default of max_attempts", func() {
+			cfg := load("general:\n  debug: false\n")
+			Expect(cfg.Solver.MaxAttempts).To(Equal(config.DefaultSolverMaxAttempts))
+			Expect(cfg.GetSolverOptions().GetMaxAttempts()).To(Equal(50))
+		})
+
+		It("Read max_attempts from the config", func() {
+			cfg := load("solver:\n  max_attempts: 200\n")
+			Expect(cfg.GetSolverOptions().GetMaxAttempts()).To(Equal(200))
+		})
+
+		It("Use the default with values not valid", func() {
+			Expect(config.NewAniseConfig(nil).GetSolverOptions().GetMaxAttempts()).To(Equal(50))
+			for _, v := range []string{"0", "-1"} {
+				cfg := load("solver:\n  max_attempts: " + v + "\n")
+				Expect(cfg.GetSolverOptions().GetMaxAttempts()).To(Equal(50))
+			}
+		})
+	})
 
 	Context("Simple temporary directory creation", func() {
 

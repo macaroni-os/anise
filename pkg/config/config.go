@@ -81,6 +81,22 @@ type AniseBoxConfig struct {
 type AniseSolverOptions struct {
 	Type           string `yaml:"type,omitempty" json:"type,omitempty" mapstructure:"type"`
 	Implementation string `yaml:"implementation,omitempty" json:"implementation,omitempty" mapstructure:"implementation"`
+
+	// Max number of combinations of versions to analyze on install.
+	MaxAttempts int `yaml:"max_attempts,omitempty" json:"max_attempts,omitempty" mapstructure:"max_attempts"`
+}
+
+// DefaultSolverMaxAttempts is the value of the option solver.max_attempts
+// when it isn't defined.
+const DefaultSolverMaxAttempts = 50
+
+// GetMaxAttempts returns the max number of attempts of the solver or
+// the default value if the option isn't defined or it isn't valid.
+func (o *AniseSolverOptions) GetMaxAttempts() int {
+	if o.MaxAttempts <= 0 {
+		return DefaultSolverMaxAttempts
+	}
+	return o.MaxAttempts
 }
 
 type AniseSystemConfig struct {
@@ -362,6 +378,7 @@ func GenDefault(viper *v.Viper) {
 	viper.SetDefault("finalizer_envs", make(map[string]string, 0))
 
 	viper.SetDefault("solver.type", "")
+	viper.SetDefault("solver.max_attempts", DefaultSolverMaxAttempts)
 
 	viper.SetDefault("tar_flows.mutex4dir", true)
 	viper.SetDefault("tar_flows.max_openfiles", 100)
