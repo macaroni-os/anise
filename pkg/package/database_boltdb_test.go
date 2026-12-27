@@ -299,6 +299,23 @@ var _ = Describe("BoltDB Database", func() {
 
 	})
 
+	Context("New database", func() {
+		It("Is created only when it's used", func() {
+			dir := filepath.Join(GinkgoT().TempDir(), "var", "db")
+			newdb := NewBoltDatabase(filepath.Join(dir, "anise.db"))
+
+			Expect(newdb.Close()).ToNot(HaveOccurred())
+			_, err := os.Stat(dir)
+			Expect(os.IsNotExist(err)).To(BeTrue())
+
+			_, err = newdb.CreatePackage(NewPackageWithCatThin("cat", "a", "1.0"))
+			Expect(err).ToNot(HaveOccurred())
+			Expect(newdb.Close()).ToNot(HaveOccurred())
+			_, err = os.Stat(filepath.Join(dir, "anise.db"))
+			Expect(err).ToNot(HaveOccurred())
+		})
+	})
+
 	Context("Existing database", func() {
 
 		var olddb PackageDatabase

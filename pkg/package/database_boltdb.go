@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"sync"
@@ -101,6 +102,11 @@ func (db *BoltDatabase) open() (*storm.DB, error) {
 
 	if db.DB != nil {
 		return db.DB, nil
+	}
+
+	err := os.MkdirAll(filepath.Dir(db.Path), os.ModePerm)
+	if err != nil {
+		return nil, err
 	}
 
 	bolt, err := storm.Open(db.Path, storm.BoltOptions(0600, &bbolt.Options{Timeout: 30 * time.Second}))
