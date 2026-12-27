@@ -12,6 +12,7 @@ import (
 
 	. "github.com/macaroni-os/anise/pkg/config"
 	"github.com/macaroni-os/anise/pkg/helpers"
+	"github.com/macaroni-os/anise/pkg/helpers/userns"
 	. "github.com/macaroni-os/anise/pkg/logger"
 
 	"gopkg.in/yaml.v3"
@@ -37,7 +38,11 @@ func LoadSubsetsConfig(c *AniseConfig) error {
 
 		files, err := os.ReadDir(sdir)
 		if err != nil {
-			Debug("Skip dir", sdir, ":", err.Error())
+			if userns.IsRootless() && os.IsPermission(err) {
+				Warning("Skip dir", sdir, ":", err.Error())
+			} else {
+				Debug("Skip dir", sdir, ":", err.Error())
+			}
 			continue
 		}
 
@@ -110,7 +115,11 @@ func LoadSubsetsDefintions(c *AniseConfig) error {
 
 		files, err := os.ReadDir(sdir)
 		if err != nil {
-			Debug("Skip dir", sdir, ":", err.Error())
+			if userns.IsRootless() && os.IsPermission(err) {
+				Warning("Skip dir", sdir, ":", err.Error())
+			} else {
+				Debug("Skip dir", sdir, ":", err.Error())
+			}
 			continue
 		}
 

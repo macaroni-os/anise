@@ -5,12 +5,15 @@ See AUTHORS and LICENSE for the license details and contributors.
 package cmd_box
 
 import (
+	"fmt"
 	"os"
+	"strings"
 
 	b64 "encoding/base64"
 
 	"github.com/macaroni-os/anise/pkg/box"
 	"github.com/macaroni-os/anise/pkg/config"
+	"github.com/macaroni-os/anise/pkg/helpers"
 	. "github.com/macaroni-os/anise/pkg/logger"
 
 	"github.com/spf13/cobra"
@@ -21,6 +24,13 @@ func NewBoxExecCommand(cfg *config.AniseConfig) *cobra.Command {
 		Use:   "exec [OPTIONS]",
 		Short: "Execute a binary in a box",
 		Args:  cobra.OnlyValidArgs,
+		PreRun: func(cmd *cobra.Command, args []string) {
+			backend, _ := cmd.Flags().GetString("backend")
+			if backend != "" && !helpers.ContainsElem(&box.Backends, backend) {
+				Fatal(fmt.Sprintf("Invalid backend %s. Supported values: %s.",
+					backend, strings.Join(box.Backends, ", ")))
+			}
+		},
 		Run: func(cmd *cobra.Command, args []string) {
 			stdin, _ := cmd.Flags().GetBool("stdin")
 			stdout, _ := cmd.Flags().GetBool("stdout")
@@ -30,6 +40,23 @@ func NewBoxExecCommand(cfg *config.AniseConfig) *cobra.Command {
 			entrypoint, _ := cmd.Flags().GetString("entrypoint")
 			envs, _ := cmd.Flags().GetStringArray("env")
 			mounts, _ := cmd.Flags().GetStringArray("mount")
+
+			// Without the option use the rootfs of the system if it's
+			// different from / or the current directory.
+			if !cmd.Flags().Changed("rootfs") {
+				systemRootfs, err := cfg.GetSystem().GetRootFsAbs()
+				if err != nil {
+					Fatal(err)
+				}
+				if systemRootfs != string(os.PathSeparator) {
+					rootfs = systemRootfs
+				}
+			}
+
+			// Override the backend defined in the configuration.
+			if backend, _ := cmd.Flags().GetString("backend"); backend != "" {
+				cfg.GetBox().Backend = backend
+			}
 
 			if base {
 				var ss []string
@@ -55,7 +82,9 @@ func NewBoxExecCommand(cfg *config.AniseConfig) *cobra.Command {
 	if err != nil {
 		Fatal(err)
 	}
-	ans.Flags().String("rootfs", path, "Rootfs path")
+	ans.Flags().String("rootfs", path,
+		"Rootfs path. By default it uses system.rootfs (--system-target) if it's different\n"+
+			"from /, otherwise the current directory.")
 	ans.Flags().Bool("stdin", false, "Attach to stdin")
 	ans.Flags().Bool("stdout", true, "Attach to stdout")
 	ans.Flags().Bool("stderr", true, "Attach to stderr")
@@ -64,6 +93,8 @@ func NewBoxExecCommand(cfg *config.AniseConfig) *cobra.Command {
 	ans.Flags().StringArrayP("mount", "m", []string{}, "List of paths to bind-mount from the host")
 
 	ans.Flags().String("entrypoint", "/bin/sh", "Entrypoint command (/bin/sh)")
+	ans.Flags().String("backend", "",
+		"Box backend: "+strings.Join(box.Backends, "|")+". Override the value of the configuration.")
 
 	return ans
 }

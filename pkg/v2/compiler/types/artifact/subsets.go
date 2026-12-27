@@ -6,9 +6,12 @@ package artifact
 
 import (
 	"fmt"
+	"path"
+	"strings"
 
 	. "github.com/macaroni-os/anise/pkg/config"
 	"github.com/macaroni-os/anise/pkg/helpers"
+	"github.com/macaroni-os/anise/pkg/helpers/userns"
 	. "github.com/macaroni-os/anise/pkg/logger"
 	pkg "github.com/macaroni-os/anise/pkg/package"
 
@@ -28,6 +31,17 @@ func (a *PackageArtifact) GetTarFormersSpec(enableSubsets bool) *tarf_specs.Spec
 		//"^/dev",
 	}
 	spec.IgnoreFiles = []string{}
+
+	if userns.IsRootless() {
+		// The kernel doesn't permit to create devices in an user namespace.
+		spec.IgnoreRegexes = append(spec.IgnoreRegexes, "^/(\\./)?dev/")
+		for _, f := range a.Files {
+			if strings.HasPrefix(path.Join("/", f), "/dev/") {
+				Warning("Rootless mode: the files under /dev are ignored.")
+				break
+			}
+		}
+	}
 
 	if enableSubsets {
 		def := a.GetSubsets()

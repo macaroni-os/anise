@@ -13,9 +13,15 @@ import (
 	fhelpers "github.com/macaroni-os/anise/pkg/helpers/file"
 
 	"github.com/gofrs/flock"
+	"github.com/spf13/cobra"
 )
 
 var LockedCommands = []string{"install", "uninstall", "upgrade"}
+
+// IsLockedCommand returns true if the command modifies the rootfs.
+func IsLockedCommand(cmd *cobra.Command) bool {
+	return helpers.ContainsElem(&LockedCommands, cmd.Name())
+}
 
 type LockGuard struct {
 	Lockfile *flock.Flock

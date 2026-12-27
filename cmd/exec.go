@@ -47,6 +47,17 @@ func newExecCommand(cfg *config.AniseConfig) *cobra.Command {
 
 				args = ss
 			}
+			// These options are defined by the parent process.
+			if cmd.Flags().Changed("backend") {
+				cfg.GetBox().Backend, _ = cmd.Flags().GetString("backend")
+			}
+			cpu, _ := cmd.Flags().GetString("cpu")
+			nobind, _ := cmd.Flags().GetBool("nobind")
+			cfg.GetBox().NativeOpts = &config.NativeOpts{
+				Cpu:    cpu,
+				NoBind: nobind,
+			}
+
 			Info("Executing", args, "in", rootfs)
 
 			b := box.NewBox(entrypoint, args, mounts, envs, rootfs,
@@ -73,6 +84,9 @@ func newExecCommand(cfg *config.AniseConfig) *cobra.Command {
 	execCmd.Flags().StringArrayP("mount", "m", []string{}, "List of paths to bind-mount from the host")
 
 	execCmd.Flags().String("entrypoint", "/bin/sh", "Entrypoint command (/bin/sh)")
+	execCmd.Flags().String("backend", "", "Box backend")
+	execCmd.Flags().String("cpu", "", "CPU model used by QEMU (native backend)")
+	execCmd.Flags().Bool("nobind", false, "Disable bind mounts (native backend)")
 
 	return execCmd
 }

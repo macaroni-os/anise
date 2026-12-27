@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	. "github.com/macaroni-os/anise/pkg/config"
+	"github.com/macaroni-os/anise/pkg/helpers/userns"
 	. "github.com/macaroni-os/anise/pkg/logger"
 
 	"gopkg.in/yaml.v3"
@@ -39,7 +40,11 @@ func LoadRepositories(c *AniseConfig) error {
 
 		dirEntries, err := os.ReadDir(rdir)
 		if err != nil {
-			Debug("Skip dir", rdir, ":", err.Error())
+			if userns.IsRootless() && os.IsPermission(err) {
+				Warning("Skip dir", rdir, ":", err.Error())
+			} else {
+				Debug("Skip dir", rdir, ":", err.Error())
+			}
 			continue
 		}
 

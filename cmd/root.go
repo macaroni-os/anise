@@ -17,6 +17,7 @@ import (
 	config "github.com/macaroni-os/anise/pkg/config"
 	helpers "github.com/macaroni-os/anise/pkg/helpers"
 	fileHelper "github.com/macaroni-os/anise/pkg/helpers/file"
+	"github.com/macaroni-os/anise/pkg/helpers/userns"
 	. "github.com/macaroni-os/anise/pkg/logger"
 	repo "github.com/macaroni-os/anise/pkg/repository"
 
@@ -116,6 +117,21 @@ func Execute() {
 		Version: util.Version(),
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
 
+			// NOTE: This must be done before read the configuration: the
+			//       files of the rootfs could be not readable by the user.
+			if isRootless(cmd) && !userns.IsRootless() {
+				code, err := userns.Reexec()
+				if err != nil {
+					Fatal("failed on setup rootless mode: ", err.Error())
+				}
+				os.Exit(code)
+			}
+
+			if cmd.Name() == "unshare" {
+				// The configuration isn't needed.
+				return
+			}
+
 			cfg.Viper.SetConfigType("yaml")
 
 			if cfgFile != "" { // enable ability to specify config file via flag
@@ -145,6 +161,16 @@ func Execute() {
 			err := LoadConfig(cfg)
 			if err != nil {
 				Fatal("failed to load configuration:", err.Error())
+			}
+
+			if userns.IsRootless() && util.IsLockedCommand(cmd) {
+				rootfs, err := cfg.GetSystem().GetRootFsAbs()
+				if err != nil {
+					Fatal(err.Error())
+				}
+				if rootfs == string(os.PathSeparator) {
+					Fatal("The rootless mode requires a rootfs different from /.")
+				}
 			}
 
 			if cmd.Name() != "migrate-luet" &&
@@ -181,12 +207,6 @@ func Execute() {
 				Warning("failed on cleanup tmpdir:", err.Error())
 			}
 
-			systemDB := cfg.GetSystemDB()
-			err = systemDB.Close()
-			if err != nil {
-				Warning("failed on close database:", err.Error())
-			}
-
 			lock.Unlock(cfg)
 		},
 		SilenceErrors: true,
@@ -200,10 +220,20 @@ func Execute() {
 	}
 }
 
+// isRootless checks if the command must be executed in an user namespace.
+func isRootless(cmd *cobra.Command) bool {
+	enabled, _ := cmd.Flags().GetBool("rootless")
+	return enabled || os.Getenv(userns.RootlessEnv) == "true" ||
+		cmd.Name() == "unshare"
+}
+
 func initCommand(rootCmd *cobra.Command, cfg *config.AniseConfig) {
 	pflags := rootCmd.PersistentFlags()
 	pflags.StringVar(&cfgFile, "config", "", "config file (default is $HOME/.anise.yaml)")
 	pflags.BoolP("debug", "d", false, "verbose output")
+	pflags.Bool("rootless", false,
+		"Run anise as normal user inside an user namespace. The env "+
+			userns.RootlessEnv+"=true could be used too.")
 	pflags.Bool("fatal", false, "Enables Warnings to exit")
 	pflags.Bool("enable-logfile", false, "Enable log to file")
 	pflags.Bool("no-spinner", false, "Disable spinner.")
@@ -254,6 +284,8 @@ func initCommand(rootCmd *cobra.Command, cfg *config.AniseConfig) {
 		newDatabaseCommand(cfg),
 		newExecCommand(cfg),
 		newRepoCommand(cfg),
+		newUnpackCommand(cfg),
+		newUnshareCommand(),
 		newUpgradeCommand(cfg),
 		newUpdateCommand(cfg),
 		newSearchCommand(cfg),

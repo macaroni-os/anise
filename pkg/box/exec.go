@@ -15,9 +15,19 @@ import (
 
 	"github.com/macaroni-os/anise/pkg/config"
 	fileHelper "github.com/macaroni-os/anise/pkg/helpers/file"
+	"github.com/macaroni-os/anise/pkg/helpers/userns"
 
 	"github.com/pkg/errors"
 )
+
+const (
+	PivotBackend   = "pivot"
+	FchrootBackend = "fchroot"
+	NativeBackend  = "native"
+)
+
+// Backends is the list of the supported backends.
+var Backends = []string{PivotBackend, FchrootBackend, NativeBackend}
 
 type Box interface {
 	Run() error
@@ -32,13 +42,23 @@ type DefaultBox struct {
 	Args                  []string
 	HostMounts            []string
 	Stdin, Stdout, Stderr bool
+	Config                *config.AniseConfig
 }
 
 func NewBox(cmd string, args, hostmounts, env []string,
 	rootfs string, stdin, stdout, stderr bool,
 	cfg *config.AniseConfig) Box {
-	if cfg.GetBox().Backend == "fchroot" {
+	backend := cfg.GetBox().Backend
+	if backend == "" && userns.IsRootless() {
+		// The pivot backend creates a namespace with only one uid.
+		backend = NativeBackend
+	}
+
+	if backend == FchrootBackend {
 		return NewFchrootBox(cmd, args, hostmounts, env,
+			rootfs, stdin, stdout, stderr, cfg)
+	} else if backend == NativeBackend {
+		return NewNativeBox(cmd, args, hostmounts, env,
 			rootfs, stdin, stdout, stderr, cfg)
 	} else {
 		return &DefaultBox{
@@ -50,6 +70,7 @@ func NewBox(cmd string, args, hostmounts, env []string,
 			Root:       rootfs,
 			HostMounts: hostmounts,
 			Env:        env,
+			Config:     cfg,
 		}
 	}
 }
@@ -103,15 +124,19 @@ func (b *DefaultBox) Exec() error {
 	return nil
 }
 
-func (b *DefaultBox) Run() error {
-
-	if !fileHelper.Exists(b.Root) {
-		return errors.New(b.Root + " does not exist")
-	}
-
+// execArgs returns the arguments of the hidden command `anise exec`.
+func (b *DefaultBox) execArgs(backend string) []string {
 	// This matches with exec CLI command in anise
 	// TODO: Pass by env var as well
-	execCmd := []string{"exec", "--rootfs", b.Root, "--entrypoint", b.Cmd}
+	execCmd := []string{"exec", "--rootfs", b.Root, "--entrypoint", b.Cmd,
+		"--backend", backend}
+
+	// The new process must use the same configuration file.
+	if b.Config != nil && b.Config.Viper != nil {
+		if f := b.Config.Viper.ConfigFileUsed(); fileHelper.Exists(f) {
+			execCmd = append(execCmd, "--config", f)
+		}
+	}
 
 	if b.Stdin {
 		execCmd = append(execCmd, "--stdin")
@@ -137,9 +162,24 @@ func (b *DefaultBox) Run() error {
 		execCmd = append(execCmd, e)
 	}
 
+	return execCmd
+}
+
+func (b *DefaultBox) encodedArgs() []string {
+	ans := []string{}
 	for _, a := range b.Args {
-		execCmd = append(execCmd, b64.StdEncoding.EncodeToString([]byte(a)))
+		ans = append(ans, b64.StdEncoding.EncodeToString([]byte(a)))
 	}
+	return ans
+}
+
+func (b *DefaultBox) Run() error {
+
+	if !fileHelper.Exists(b.Root) {
+		return errors.New(b.Root + " does not exist")
+	}
+
+	execCmd := append(b.execArgs(PivotBackend), b.encodedArgs()...)
 
 	cmd := exec.Command("/proc/self/exe", execCmd...)
 	if b.Stdin {

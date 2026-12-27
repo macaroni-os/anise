@@ -159,13 +159,6 @@ func Execute() {
 					Warning("failed on cleanup tmpdir:", err.Error())
 				}
 			}
-
-			systemDB := cfg.GetSystemDB()
-			err := systemDB.Close()
-			if err != nil {
-				Warning("failed on close database:", err.Error())
-			}
-
 		},
 		SilenceErrors: true,
 	}

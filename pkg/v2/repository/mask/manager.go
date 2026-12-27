@@ -12,6 +12,7 @@ import (
 	"regexp"
 
 	"github.com/macaroni-os/anise/pkg/config"
+	"github.com/macaroni-os/anise/pkg/helpers/userns"
 	. "github.com/macaroni-os/anise/pkg/logger"
 
 	gentoo "github.com/geaaru/pkgs-checker/pkg/gentoo"
@@ -59,7 +60,11 @@ func (m *PackagesMaskManager) LoadAllFiles(enabled bool) error {
 
 			files, err := os.ReadDir(mdir)
 			if err != nil {
-				Debug("Skip dir", mdir, ":", err.Error())
+				if userns.IsRootless() && os.IsPermission(err) {
+					Warning("Skip dir", mdir, ":", err.Error())
+				} else {
+					Debug("Skip dir", mdir, ":", err.Error())
+				}
 				continue
 			}
 

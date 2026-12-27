@@ -13,6 +13,7 @@ import (
 	"time"
 
 	fileHelper "github.com/macaroni-os/anise/pkg/helpers/file"
+	"github.com/macaroni-os/anise/pkg/helpers/userns"
 	pkg "github.com/macaroni-os/anise/pkg/package"
 
 	"github.com/pkg/errors"
@@ -73,9 +74,10 @@ type AniseGeneralConfig struct {
 }
 
 type AniseBoxConfig struct {
-	// Box Backend (possible values: pivot, fchroot)
+	// Box Backend (possible values: pivot, fchroot, native)
 	Backend     string       `yaml:"backend,omitempty" json:"backend,omitempty" mapstructure:"backend,omitempty"`
 	FchrootOpts *FchrootOpts `yaml:"fchroot_opts,omitempty" json:"fchroot_opts,omitempty" mapstructure:"fchroot_opts,omitempty"`
+	NativeOpts  *NativeOpts  `yaml:"native_opts,omitempty" json:"native_opts,omitempty" mapstructure:"native_opts,omitempty"`
 }
 
 type AniseSolverOptions struct {
@@ -362,7 +364,13 @@ func GenDefault(viper *v.Viper) {
 	viper.SetDefault("system.database_engine", "boltdb")
 	viper.SetDefault("system.database_path", "/var/cache/anise")
 	viper.SetDefault("system.rootfs", "/")
-	viper.SetDefault("system.tmpdir_base", filepath.Join(os.TempDir(), "tmpanise"))
+
+	// Avoid to share the directory between users.
+	tmpdir := "tmpanise"
+	if uid := userns.HostUid(); uid != 0 {
+		tmpdir = fmt.Sprintf("tmpanise-%d", uid)
+	}
+	viper.SetDefault("system.tmpdir_base", filepath.Join(os.TempDir(), tmpdir))
 	viper.SetDefault("system.pkgs_cache_path", "packages")
 
 	viper.SetDefault("repos_confdir", []string{"/etc/anise/repos.conf.d"})
@@ -389,8 +397,10 @@ func GenDefault(viper *v.Viper) {
 func (c *AniseConfig) GetSystemDB() pkg.PackageDatabase {
 	switch AniseCfg.GetSystem().DatabaseEngine {
 	case "boltdb":
-		return pkg.NewBoltDatabase(
-			filepath.Join(AniseCfg.GetSystem().GetSystemRepoDatabaseDirPath(), "anise.db"))
+		// NOTE: The directory is created by the database on first use.
+		return pkg.NewBoltDatabase(filepath.Join(
+			AniseCfg.GetSystem().Rootfs,
+			AniseCfg.GetSystem().DatabasePath, "anise.db"))
 	default:
 		return pkg.NewInMemoryDatabase(true)
 	}

@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	. "github.com/macaroni-os/anise/pkg/config"
+	"github.com/macaroni-os/anise/pkg/helpers/userns"
 	. "github.com/macaroni-os/anise/pkg/logger"
 )
 
@@ -37,7 +38,11 @@ func LoadConfigProtectConfs(c *AniseConfig) error {
 
 		files, err := os.ReadDir(cdir)
 		if err != nil {
-			Debug("Skip dir", cdir, ":", err.Error())
+			if userns.IsRootless() && os.IsPermission(err) {
+				Warning("Skip dir", cdir, ":", err.Error())
+			} else {
+				Debug("Skip dir", cdir, ":", err.Error())
+			}
 			continue
 		}
 
