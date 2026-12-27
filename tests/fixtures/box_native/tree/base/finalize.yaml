@@ -1,0 +1,4 @@
+shell:
+- /bin/probe
+install:
+- "finalizer"

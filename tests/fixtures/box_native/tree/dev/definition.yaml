@@ -1,0 +1,7 @@
+category: "test"
+name: "dev"
+version: "1.0"
+requires:
+- category: "test"
+  name: "base"
+  version: ">=0"
