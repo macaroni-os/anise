@@ -61,19 +61,24 @@ func newPackCommand(config *cfg.AniseConfig) *cobra.Command {
 
 			spec := &compilerspec.CompilationSpec{Package: p}
 			a := artifact.NewPackageArtifact(filepath.Join(dst, p.GetFingerPrint()+".package.tar"))
+			a.TreePath = "" // The package isn't related to a tree.
 			a.CompressionType = tarf_tools.ParseCompressionMode(compressionType)
 			err = a.Compress(sourcePath, concurrency)
 			if err != nil {
 				Fatal("failed compressing ", packageName, ": ", err.Error())
 			}
 			a.CompileSpec = spec
+			// FileList reads the tarball from CachePath. It's cleaned
+			// later to avoid having it in the metadata.
+			a.CachePath = a.Path
 			filelist, err := a.FileList()
+			a.CachePath = ""
 			if err != nil {
 				Fatal("failed generating file list for ", packageName, ": ", err.Error())
 			}
 			a.Files = filelist
 			a.CompileSpec.GetPackage().SetBuildTimestamp(time.Now().String())
-			err = a.WriteYaml(dst)
+			err = a.WriteYaml(filepath.Join(dst, p.GetMetadataFilePath()))
 			if err != nil {
 				Fatal("failed writing metadata yaml file for ", packageName, ": ", err.Error())
 			}

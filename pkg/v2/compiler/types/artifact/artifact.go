@@ -415,7 +415,11 @@ func (a *PackageArtifact) WriteYaml(dst string) error {
 	a.CachePath = cachePath
 
 	// Update runtime package information
-	if a.CompileSpec != nil && a.CompileSpec.Package != nil {
+	if a.CompileSpec != nil && a.CompileSpec.Package != nil && a.TreePath == "" {
+		// Package created without a tree. The definition is
+		// merged on creating the repository.
+		a.Runtime = a.CompileSpec.Package
+	} else if a.CompileSpec != nil && a.CompileSpec.Package != nil {
 		a.CompileSpec.Package.Path = a.TreePath
 		runtime, err := a.CompileSpec.Package.GetRuntimePackage()
 		if err != nil {
