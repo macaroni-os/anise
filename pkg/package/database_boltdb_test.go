@@ -301,21 +301,29 @@ var _ = Describe("BoltDB Database", func() {
 
 	Context("Existing database", func() {
 
+		var olddb PackageDatabase
+		var dbfile string
+
 		// NOTE: The fixture has been created when Package was
 		//       an interface. The names of the structs are used
 		//       by storm as bucket names and can't be changed.
-		It("Reads a database created by a previous release", func() {
+		BeforeEach(func() {
 			data, err := os.ReadFile("../../tests/fixtures/boltdb/anise.db")
 			Expect(err).ToNot(HaveOccurred())
 
 			// Use a copy to avoid changes to the fixture.
-			dbfile := filepath.Join(GinkgoT().TempDir(), "anise.db")
+			dbfile = filepath.Join(GinkgoT().TempDir(), "anise.db")
 			err = os.WriteFile(dbfile, data, 0600)
 			Expect(err).ToNot(HaveOccurred())
 
-			olddb := NewBoltDatabase(dbfile)
-			defer olddb.Close()
+			olddb = NewBoltDatabase(dbfile)
+		})
 
+		AfterEach(func() {
+			olddb.Close()
+		})
+
+		It("Reads a database created by a previous release", func() {
 			Expect(len(olddb.World())).To(Equal(2))
 
 			b, err := olddb.FindPackage(NewPackageWithCatThin("cat", "b", "1.1"))
@@ -335,6 +343,55 @@ var _ = Describe("BoltDB Database", func() {
 			finalizer, err := olddb.GetPackageFinalizer(b)
 			Expect(err).ToNot(HaveOccurred())
 			Expect(finalizer.Install).To(Equal([]string{"echo b"}))
+		})
+
+		It("Updates a database created by a previous release", func() {
+			Expect(olddb.RebuildIndexes()).ToNot(HaveOccurred())
+
+			// Add a new package
+			c := NewPackageWithCatThin("cat", "c", "3.0")
+			ID, err := olddb.CreatePackage(c)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(ID).To(Equal("3"))
+			err = olddb.SetPackageFiles(&PackageFile{
+				PackageFingerprint: c.GetFingerPrint(),
+				Files:              []string{"usr/bin/c"},
+			})
+			Expect(err).ToNot(HaveOccurred())
+
+			// Update an existing package
+			a, err := olddb.FindPackage(NewPackageWithCatThin("cat", "a", "1.0"))
+			Expect(err).ToNot(HaveOccurred())
+			a.AddLabel("label2", "value2")
+			Expect(olddb.UpdatePackage(a)).ToNot(HaveOccurred())
+
+			// Remove an existing package
+			b, err := olddb.FindPackage(NewPackageWithCatThin("cat", "b", "1.1"))
+			Expect(err).ToNot(HaveOccurred())
+			Expect(olddb.RemovePackageFiles(b)).ToNot(HaveOccurred())
+			Expect(olddb.RemovePackageFinalizer(b)).ToNot(HaveOccurred())
+			Expect(olddb.RemovePackage(b)).ToNot(HaveOccurred())
+
+			// Reopen the database to check the stored data
+			Expect(olddb.Close()).ToNot(HaveOccurred())
+			olddb = NewBoltDatabase(dbfile)
+
+			Expect(len(olddb.World())).To(Equal(2))
+
+			a, err = olddb.FindPackage(a)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(a.GetLabels()).To(Equal(map[string]string{"label2": "value2"}))
+
+			c, err = olddb.FindPackage(c)
+			Expect(err).ToNot(HaveOccurred())
+			files, err := olddb.GetPackageFiles(c)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(files).To(Equal([]string{"usr/bin/c"}))
+
+			_, err = olddb.FindPackage(b)
+			Expect(err).To(HaveOccurred())
+			_, err = olddb.GetPackageFiles(b)
+			Expect(err).To(HaveOccurred())
 		})
 	})
 
