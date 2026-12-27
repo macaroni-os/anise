@@ -216,6 +216,44 @@
 #
 #
 # ---------------------------------------------
+# Box configuration section:
+# ---------------------------------------------
+# box:
+#
+#   Backend used to run the finalizers when the rootfs is
+#   different from /. Supported values: pivot|fchroot|native
+#   Default is pivot, or native with the rootless mode.
+#   The native backend doesn't need external tools.
+#   backend: native
+#
+#   Options of the fchroot backend. It requires the fchroot
+#   tool installed on the host.
+#   fchroot_opts:
+#     Enable the verbose output of fchroot.
+#     verbose: false
+#
+#     Enable the debug output of fchroot.
+#     debug: false
+#
+#     CPU model used by QEMU when the architecture of the
+#     rootfs is different from the host.
+#     cpu: ""
+#
+#     Disable the bind of /proc, /sys and /dev.
+#     It can't be used with additional mounts.
+#     nobind: false
+#
+#   Options of the native backend.
+#   native_opts:
+#     CPU model used by QEMU when the architecture of the
+#     rootfs is different from the host.
+#     cpu: ""
+#
+#     Disable the bind of /proc, /sys and /dev.
+#     It can't be used with additional mounts.
+#     nobind: false
+#
+# ---------------------------------------------
 # Tarball flows configuration section:
 # ---------------------------------------------
 # tar_flows:
