@@ -720,15 +720,17 @@ func (p *DefaultPackage) Admit(a *DefaultPackage) (bool, error) {
 		return true, nil
 	}
 
-	agentoo, err := a.ToGentooPackage()
-	if err != nil {
-		return false, err
-	}
+	// NOTE: The version of the package is parsed only when it's needed.
+	//       It's slow and normally the packages aren't related.
 
 	if len(p.PackageRequires) > 0 {
 		// PRE: the Requires are all selector
 		for _, r := range p.PackageRequires {
 			if r.AtomMatches(a) {
+				agentoo, err := a.ToGentooPackage()
+				if err != nil {
+					return false, err
+				}
 				greq, err := r.ToGentooPackage()
 				if err != nil {
 					return false, err
@@ -774,6 +776,10 @@ func (p *DefaultPackage) Admit(a *DefaultPackage) (bool, error) {
 	if len(p.PackageConflicts) > 0 {
 		for _, c := range p.PackageConflicts {
 			if c.AtomMatches(a) {
+				agentoo, err := a.ToGentooPackage()
+				if err != nil {
+					return false, err
+				}
 				gconflict, err := c.ToGentooPackage()
 				if err != nil {
 					return false, err
