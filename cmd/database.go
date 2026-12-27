@@ -22,6 +22,7 @@ func newDatabaseCommand(cfg *config.AniseConfig) *cobra.Command {
 	}
 
 	ans.AddCommand(
+		NewDatabaseBackupCommand(cfg),
 		NewDatabaseCreateCommand(cfg),
 		NewDatabaseGetCommand(cfg),
 		NewDatabaseRemoveCommand(cfg),

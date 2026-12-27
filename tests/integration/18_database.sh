@@ -92,6 +92,21 @@ testDatabase() {
     assertTrue 'package uninstalled' "[ ! -e '$tmpdir/testrootfs/c' ]"
 }
 
+testDatabaseBackup() {
+    backupdir=$tmpdir/testrootfs/var/db/anise/backups
+
+    for i in 1 2 3 ; do
+      $ANISE database backup --config $tmpdir/anise.yaml --retention 2
+      backupst=$?
+      assertEquals 'backup created successfully' "$backupst" "0"
+      # The name of the backup contains the seconds.
+      sleep 1
+    done
+
+    nbackups=$(ls $backupdir | wc -l)
+    assertEquals 'retention applied' "$nbackups" "2"
+}
+
 # Load shUnit2.
 . "$ROOT_DIR/tests/integration/shunit2"/shunit2
 
