@@ -21,6 +21,7 @@ import (
 	pkg "github.com/macaroni-os/anise/pkg/package"
 	artifact "github.com/macaroni-os/anise/pkg/v2/compiler/types/artifact"
 	repos "github.com/macaroni-os/anise/pkg/v2/repository"
+	solver "github.com/macaroni-os/anise/pkg/v2/solver"
 
 	"github.com/pkg/errors"
 )
@@ -40,6 +41,14 @@ type ArtifactsManager struct {
 	// packages are with a lot of files. Maybe the map
 	// could be created on filesystem in the near future?
 	fileIndex map[string]*pkg.DefaultPackage
+
+	// Versions discarded by the solver on the last install/upgrade.
+	SolverReasons []*solver.SolverReason
+	// Operations of the last install/upgrade/uninstall. Loaded
+	// only if the report is enabled.
+	Operations []*OperationResult
+	// Error of the last install/upgrade/uninstall.
+	lastError error
 }
 
 func NewArtifactsManager(config *cfg.AniseConfig) *ArtifactsManager {

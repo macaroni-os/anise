@@ -10,7 +10,9 @@ import (
 
 	. "github.com/macaroni-os/anise/pkg/logger"
 	pkg "github.com/macaroni-os/anise/pkg/package"
+	"github.com/macaroni-os/anise/pkg/v2/compiler/types/artifact"
 	repos "github.com/macaroni-os/anise/pkg/v2/repository"
+	"github.com/macaroni-os/anise/pkg/v2/solver"
 
 	"github.com/logrusorgru/aurora"
 	"github.com/pkg/errors"
@@ -22,6 +24,26 @@ type UninstallOpts struct {
 	PreserveSystemEssentialData bool
 	Ask                         bool
 	SkipFinalizers              bool
+	// Report enables the list of the operations returned by GetReport.
+	Report bool
+}
+
+// sortPkgs2Remove sorts the packages to remove a package before its requires.
+func (m *ArtifactsManager) sortPkgs2Remove(list *[]*pkg.DefaultPackage) error {
+	p2r := artifact.NewArtifactsPack()
+	for _, p := range *list {
+		p2r.Add(&artifact.PackageArtifact{Runtime: p})
+	}
+
+	ops, err := solver.NewSolver(m.Config, solver.NewSolverOpts()).OrderOperations(
+		artifact.NewArtifactsPack(), artifact.NewArtifactsPack(), p2r)
+	if err != nil {
+		return err
+	}
+	for idx, op := range *ops {
+		(*list)[idx] = op.Artifact.Runtime
+	}
+	return nil
 }
 
 func (m *ArtifactsManager) showPkgs2Remove(list *[]*pkg.DefaultPackage) {
@@ -86,8 +108,11 @@ func (m *ArtifactsManager) findProviders(p *pkg.DefaultPackage) ([]*pkg.DefaultP
 	return ans, nil
 }
 
-func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, packs ...*pkg.DefaultPackage) error {
+func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, packs ...*pkg.DefaultPackage) (ans error) {
 	m.Setup()
+	m.resetReport()
+	// Store the error for the report on every return.
+	defer func() { m.lastError = ans }()
 
 	var lastErr error = nil
 
@@ -140,6 +165,10 @@ func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, p
 	if len(matchedPkgs) > 0 {
 		if opts.NoDeps {
 
+			err := m.sortPkgs2Remove(&matchedPkgs)
+			if err != nil {
+				return err
+			}
 			m.showPkgs2Remove(&matchedPkgs)
 
 			if opts.Ask {
@@ -166,6 +195,10 @@ func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, p
 				}
 			}
 
+			err := m.sortPkgs2Remove(&task.Matches)
+			if err != nil {
+				return err
+			}
 			m.showPkgs2Remove(&task.Matches)
 
 			if opts.Ask {
@@ -181,6 +214,14 @@ func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, p
 
 	// TODO: parallelize this steps. does we need this?
 	nPkgs := len(pkgs2remove)
+	results := make([]*OperationResult, nPkgs)
+	if opts.Report {
+		for idx, p := range pkgs2remove {
+			results[idx] = newOperationResult(solver.RemovePackage, p)
+		}
+		m.Operations = results
+	}
+
 	for idx, p := range pkgs2remove {
 
 		stone := &repos.Stone{
@@ -216,12 +257,14 @@ func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, p
 				stone.HumanReadableString(),
 				err.Error(),
 			))
+			results[idx].setFailed(err)
 			if !opts.Force {
 				return err
 			} else {
 				lastErr = err
 			}
 		} else {
+			results[idx].setDone(solver.RemovePackage)
 			Info(fmt.Sprintf(":recycle: %s # uninstalled :check_mark:", msg))
 		}
 	}

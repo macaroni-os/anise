@@ -34,6 +34,8 @@ func newUpgradeCommand(config *cfg.AniseConfig) *cobra.Command {
 		},
 		Run: func(cmd *cobra.Command, args []string) {
 
+			report := util.NewReportWriter(cmd, config)
+
 			InfoC(fmt.Sprintf(":rocket:%s %s",
 				Bold(Blue("Anise")), Bold(Blue(util.Version()))))
 
@@ -101,8 +103,11 @@ func newUpgradeCommand(config *cfg.AniseConfig) *cobra.Command {
 				IgnoreMasks:                 ignoreMasks,
 				ShowInstallOrder:            showUpgradeOrder,
 				Deep:                        deep,
+				Report:                      report.Enabled(),
 			}
-			if err := aManager.Upgrade(opts, config.GetSystem().Rootfs); err != nil {
+			err = aManager.Upgrade(opts, config.GetSystem().Rootfs)
+			report.Write(aManager.GetReport())
+			if err != nil {
 				Fatal("Error: " + err.Error())
 			}
 
@@ -122,6 +127,7 @@ func newUpgradeCommand(config *cfg.AniseConfig) *cobra.Command {
 		},
 	}
 
+	util.AddReportFlags(upgradeCmd)
 	flags := upgradeCmd.Flags()
 
 	flags.BoolP("pretend", "p", false,

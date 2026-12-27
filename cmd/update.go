@@ -36,6 +36,8 @@ that provides /usr/bin/anise and upgrades only that package.
 		},
 		Run: func(cmd *cobra.Command, args []string) {
 
+			report := util.NewReportWriter(cmd, config)
+
 			InfoC(fmt.Sprintf(":rocket:%s %s",
 				Bold(Blue("Anise")), Bold(Blue(util.Version()))))
 
@@ -101,13 +103,17 @@ that provides /usr/bin/anise and upgrades only that package.
 				CheckSystemFiles:            !skipCheckSystem,
 				IgnoreMasks:                 ignoreMasks,
 				Packages:                    []string{packageName},
+				Report:                      report.Enabled(),
 			}
-			if err := aManager.Upgrade(opts, config.GetSystem().Rootfs); err != nil {
+			err = aManager.Upgrade(opts, config.GetSystem().Rootfs)
+			report.Write(aManager.GetReport())
+			if err != nil {
 				Fatal("Error: " + err.Error())
 			}
 		},
 	}
 
+	util.AddReportFlags(updateCmd)
 	flags := updateCmd.Flags()
 
 	flags.BoolP("pretend", "p", false,

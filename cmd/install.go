@@ -54,6 +54,8 @@ To force install a package:
 		Run: func(cmd *cobra.Command, args []string) {
 			var toInstall pkg.DefaultPackages
 
+			report := util.NewReportWriter(cmd, config)
+
 			InfoC(fmt.Sprintf(":rocket:%s %s",
 				Bold(Blue("Anise")), Bold(Blue(util.Version()))))
 
@@ -125,11 +127,14 @@ To force install a package:
 				CheckSystemFiles:            !skipCheckSystem,
 				IgnoreMasks:                 ignoreMasks,
 				ShowInstallOrder:            showInstallOrder,
+				Report:                      report.Enabled(),
 			}
 
-			if err := aManager.Install(opts, config.GetSystem().Rootfs,
+			err = aManager.Install(opts, config.GetSystem().Rootfs,
 				toInstall...,
-			); err != nil {
+			)
+			report.Write(aManager.GetReport())
+			if err != nil {
 				Fatal("Error: " + err.Error())
 			}
 
@@ -153,6 +158,7 @@ To force install a package:
 		},
 	}
 
+	util.AddReportFlags(ans)
 	flags := ans.Flags()
 
 	flags.Bool("nodeps", false, "Don't consider package dependencies (harmful!)")

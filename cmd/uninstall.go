@@ -48,6 +48,8 @@ of the finalizers.
 		Aliases: []string{"rm", "un"},
 		Run: func(cmd *cobra.Command, args []string) {
 
+			report := util.NewReportWriter(cmd, config)
+
 			InfoC(fmt.Sprintf(":rocket:%s %s",
 				Bold(Blue("Anise")), Bold(Blue(util.Version()))))
 
@@ -93,16 +95,20 @@ of the finalizers.
 				PreserveSystemEssentialData: preserveSystem,
 				Ask:                         !yes,
 				SkipFinalizers:              skipFinalizers,
+				Report:                      report.Enabled(),
 			}
 
-			if err := aManager.Uninstall(opts, config.GetSystem().Rootfs,
+			err = aManager.Uninstall(opts, config.GetSystem().Rootfs,
 				toRemove...,
-			); err != nil {
+			)
+			report.Write(aManager.GetReport())
+			if err != nil {
 				Fatal("Error: " + err.Error())
 			}
 		},
 	}
 
+	util.AddReportFlags(ans)
 	flags := ans.Flags()
 
 	flags.Bool("nodeps", false, "Don't consider package dependencies (harmful! overrides checkconflicts and full!)")

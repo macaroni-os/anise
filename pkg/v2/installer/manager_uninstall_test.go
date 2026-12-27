@@ -104,11 +104,15 @@ func TestUninstallWithProvides(t *testing.T) {
 			err := m.Uninstall(&UninstallOpts{
 				NoDeps:         test.noDeps,
 				SkipFinalizers: true,
+				Report:         true,
 			}, rootfs, test.selector)
 
 			if test.fail {
 				if err == nil {
 					t.Fatal("expected error")
+				}
+				if got := m.GetReport().Error; got != err.Error() {
+					t.Errorf("expected error %q on the report, got %q", err, got)
 				}
 				if len(db.World()) == 0 {
 					t.Error("unexpected packages removed")
@@ -122,9 +126,35 @@ func TestUninstallWithProvides(t *testing.T) {
 			if len(db.World()) != 0 {
 				t.Errorf("expected system/anise removed, got %v", db.World())
 			}
+			ops := m.GetReport().Operations
+			if len(ops) != 1 || ops[0].Name != "anise" || !ops[0].Done {
+				t.Errorf("expected remove of system/anise on the report, got %v", ops)
+			}
 			if _, err := os.Lstat(filepath.Join(rootfs, "usr/bin/anise")); !os.IsNotExist(err) {
 				t.Errorf("expected file usr/bin/anise removed")
 			}
 		})
+	}
+}
+
+func TestSortPkgs2Remove(t *testing.T) {
+	newPkg := func(name string, requires ...string) *pkg.DefaultPackage {
+		p := pkg.NewPackageWithCatThin("test", name, "1")
+		for _, r := range requires {
+			p.PackageRequires = append(p.PackageRequires,
+				pkg.NewPackageWithCatThin("test", r, ">=0"))
+		}
+		return p
+	}
+
+	list := []*pkg.DefaultPackage{newPkg("c"), newPkg("b", "c"), newPkg("a", "b")}
+	m := NewArtifactsManager(cfg.NewAniseConfig(nil))
+	if err := m.sortPkgs2Remove(&list); err != nil {
+		t.Fatal(err)
+	}
+	for idx, name := range []string{"a", "b", "c"} {
+		if list[idx].Name != name {
+			t.Errorf("expected %s at position %d, got %s", name, idx, list[idx].Name)
+		}
 	}
 }
