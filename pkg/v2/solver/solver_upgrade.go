@@ -813,7 +813,7 @@ func (s *Solver) checkInstalledPackageWrapper(
 func (s *Solver) checkInstalledPackage(p *pkg.DefaultPackage) error {
 
 	// Clone the installed package to set version >=0
-	ps := p.Clone().(*pkg.DefaultPackage)
+	ps := p.Clone()
 	ps.Version = ">=0"
 
 	searchOpts := &wagon.StonesSearchOpts{

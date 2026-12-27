@@ -62,7 +62,7 @@ func (m *ArtifactsManager) IntegrityCheckAll(opts *CheckOpts) (*CheckResults, er
 	// Retrieve artifacts of the installed packages
 	for _, p := range systemPkgs {
 		art := artifact.NewPackageArtifact("")
-		art.Runtime = p.(*pkg.DefaultPackage)
+		art.Runtime = p
 		artefacts2Check = append(artefacts2Check, art)
 	}
 
@@ -88,7 +88,7 @@ func (m *ArtifactsManager) IntegrityCheck(opts *CheckOpts,
 	for _, p := range systemPkgs {
 		if p.HasProvides() {
 			for _, pp := range p.GetProvides() {
-				provMap[pp.PackageName()] = p.(*pkg.DefaultPackage)
+				provMap[pp.PackageName()] = p
 			}
 		}
 	}

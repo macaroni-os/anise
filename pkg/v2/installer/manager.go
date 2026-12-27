@@ -680,7 +680,7 @@ func (m *ArtifactsManager) buildIndexFiles() {
 		for _, p := range m.Database.World() {
 			files, _ := m.Database.GetPackageFiles(p)
 			for _, f := range files {
-				m.fileIndex[f] = p.(*pkg.DefaultPackage)
+				m.fileIndex[f] = p
 			}
 		}
 	}

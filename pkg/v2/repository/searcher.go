@@ -197,7 +197,7 @@ func (s *SearcherSimple) SearchInstalled(opts *StonesSearchOpts) (*[]*Stone, err
 
 	pkgs := s.Database.World()
 	for idx, _ := range pkgs {
-		p := pkgs[idx].(*pkg.DefaultPackage)
+		p := pkgs[idx]
 		artifact := art.NewPackageArtifact(p.GetPath())
 		artifact.Runtime = p
 		if opts.WithFiles {

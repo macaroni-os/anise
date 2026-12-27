@@ -30,7 +30,7 @@ const (
 type BoltDatabase struct {
 	sync.Mutex
 	Path             string
-	ProvidesDatabase map[string]map[string]Package
+	ProvidesDatabase map[string]map[string]*DefaultPackage
 
 	DB *storm.DB
 }
@@ -40,7 +40,7 @@ func NewBoltDatabase(path string) PackageDatabase {
 	// 	BoltInstance = &BoltDatabase{Path: path}
 	// }
 	//return BoltInstance, nil
-	return &BoltDatabase{Path: path, ProvidesDatabase: map[string]map[string]Package{}}
+	return &BoltDatabase{Path: path, ProvidesDatabase: map[string]map[string]*DefaultPackage{}}
 }
 
 func (db *BoltDatabase) Clone(to PackageDatabase) error {
@@ -152,7 +152,7 @@ func (db *BoltDatabase) Retrieve(ID string) ([]byte, error) {
 // GetRevdeps uses a new inmemory db to calcuate revdeps
 // TODO: Have a memory instance for boltdb, so we don't compute each time we get called
 // as this is REALLY expensive. But we don't perform usually those operations in a file db.
-func (db *BoltDatabase) GetRevdeps(p Package) (Packages, error) {
+func (db *BoltDatabase) GetRevdeps(p *DefaultPackage) (Packages, error) {
 	memory, err := db.Copy()
 	if err != nil {
 		return nil, errors.New("Failed copying bolt db to memory")
@@ -160,7 +160,7 @@ func (db *BoltDatabase) GetRevdeps(p Package) (Packages, error) {
 	return memory.GetRevdeps(p)
 }
 
-func (db *BoltDatabase) FindPackage(tofind Package) (Package, error) {
+func (db *BoltDatabase) FindPackage(tofind *DefaultPackage) (*DefaultPackage, error) {
 	// Provides: Return the replaced package here
 	if provided, err := db.getProvide(tofind); err == nil {
 		return provided, nil
@@ -182,7 +182,7 @@ func (db *BoltDatabase) FindPackage(tofind Package) (Package, error) {
 	return p, nil
 }
 
-func (db *BoltDatabase) UpdatePackage(p Package) error {
+func (db *BoltDatabase) UpdatePackage(p *DefaultPackage) error {
 	// TODO: Change, but by query we cannot update by ID
 	err := db.RemovePackage(p)
 	if err != nil {
@@ -197,7 +197,7 @@ func (db *BoltDatabase) UpdatePackage(p Package) error {
 	return nil
 }
 
-func (db *BoltDatabase) GetPackage(ID string) (Package, error) {
+func (db *BoltDatabase) GetPackage(ID string) (*DefaultPackage, error) {
 	p := &DefaultPackage{}
 	bolt, err := db.open()
 	if err != nil {
@@ -230,7 +230,7 @@ func (db *BoltDatabase) GetPackages() []string {
 	return ids
 }
 
-func (db *BoltDatabase) GetAllPackages(packages chan Package) error {
+func (db *BoltDatabase) GetAllPackages(packages chan *DefaultPackage) error {
 	bolt, err := db.open()
 	if err != nil {
 		return err
@@ -250,18 +250,13 @@ func (db *BoltDatabase) GetAllPackages(packages chan Package) error {
 
 // Encode encodes the package to string.
 // It returns an ID which can be used to retrieve the package later on.
-func (db *BoltDatabase) CreatePackage(p Package) (string, error) {
+func (db *BoltDatabase) CreatePackage(p *DefaultPackage) (string, error) {
 	bolt, err := db.open()
 	if err != nil {
 		return "", errors.Wrap(err, "Error opening boltdb "+db.Path)
 	}
 
-	dp, ok := p.(*DefaultPackage)
-	if !ok {
-		return "", errors.New("Bolt DB support only DefaultPackage type for now")
-	}
-
-	err = bolt.Save(dp)
+	err = bolt.Save(p)
 	if err != nil {
 		return "", errors.Wrap(err, "Error saving package to "+db.Path)
 	}
@@ -271,20 +266,20 @@ func (db *BoltDatabase) CreatePackage(p Package) (string, error) {
 	defer db.Unlock()
 	// TODO: Replace with a bolt implementation (and not in memory)
 	// Provides: Store package provides, we will reuse this when walking deps
-	for _, provide := range dp.Provides {
+	for _, provide := range p.Provides {
 		if _, ok := db.ProvidesDatabase[provide.GetPackageName()]; !ok {
-			db.ProvidesDatabase[provide.GetPackageName()] = make(map[string]Package)
+			db.ProvidesDatabase[provide.GetPackageName()] = make(map[string]*DefaultPackage)
 
 		}
 
 		db.ProvidesDatabase[provide.GetPackageName()][provide.GetVersion()] = p
 	}
 
-	return strconv.Itoa(dp.ID), err
+	return strconv.Itoa(p.ID), err
 }
 
 // Dup from memory implementation
-func (db *BoltDatabase) getProvide(p Package) (Package, error) {
+func (db *BoltDatabase) getProvide(p *DefaultPackage) (*DefaultPackage, error) {
 	db.Lock()
 	pa, ok := db.ProvidesDatabase[p.GetPackageName()][p.GetVersion()]
 	if !ok {
@@ -331,7 +326,7 @@ func (db *BoltDatabase) Clean() error {
 	return os.RemoveAll(db.Path)
 }
 
-func (db *BoltDatabase) GetPackageFinalizer(p Package) (*PackageFinalizer, error) {
+func (db *BoltDatabase) GetPackageFinalizer(p *DefaultPackage) (*PackageFinalizer, error) {
 	bolt, err := db.open()
 	if err != nil {
 		return nil, errors.Wrap(err, "Error opening boltdb "+db.Path)
@@ -358,7 +353,7 @@ func (db *BoltDatabase) SetPackageFinalizer(p *PackageFinalizer) error {
 	return finalizers.Save(p)
 }
 
-func (db *BoltDatabase) RemovePackageFinalizer(p Package) error {
+func (db *BoltDatabase) RemovePackageFinalizer(p *DefaultPackage) error {
 	bolt, err := db.open()
 	if err != nil {
 		return errors.Wrap(err, "Error opening boltdb "+db.Path)
@@ -376,7 +371,7 @@ func (db *BoltDatabase) RemovePackageFinalizer(p Package) error {
 	return finalizer.DeleteStruct(&pf)
 }
 
-func (db *BoltDatabase) GetPackageFiles(p Package) ([]string, error) {
+func (db *BoltDatabase) GetPackageFiles(p *DefaultPackage) ([]string, error) {
 	bolt, err := db.open()
 	if err != nil {
 		return []string{}, errors.Wrap(err, "Error opening boltdb "+db.Path)
@@ -399,7 +394,7 @@ func (db *BoltDatabase) SetPackageFiles(p *PackageFile) error {
 	files := bolt.From(boltdbCollFiles)
 	return files.Save(p)
 }
-func (db *BoltDatabase) RemovePackageFiles(p Package) error {
+func (db *BoltDatabase) RemovePackageFiles(p *DefaultPackage) error {
 	bolt, err := db.open()
 	if err != nil {
 		return errors.Wrap(err, "Error opening boltdb "+db.Path)
@@ -414,7 +409,7 @@ func (db *BoltDatabase) RemovePackageFiles(p Package) error {
 	return files.DeleteStruct(&pf)
 }
 
-func (db *BoltDatabase) RemovePackage(p Package) error {
+func (db *BoltDatabase) RemovePackage(p *DefaultPackage) error {
 	bolt, err := db.open()
 	if err != nil {
 		return errors.Wrap(err, "Error opening boltdb "+db.Path)
@@ -432,13 +427,13 @@ func (db *BoltDatabase) World() Packages {
 
 	bolt, err := db.open()
 	if err != nil {
-		return Packages([]Package{})
+		return Packages([]*DefaultPackage{})
 	}
 	err = bolt.All(&packs)
 	if err != nil {
-		return Packages([]Package{})
+		return Packages([]*DefaultPackage{})
 	}
-	models := make([]Package, len(packs))
+	models := make([]*DefaultPackage, len(packs))
 	for i, _ := range packs {
 		models[i] = &packs[i]
 	}
@@ -446,7 +441,7 @@ func (db *BoltDatabase) World() Packages {
 	return Packages(models)
 }
 
-func (db *BoltDatabase) FindPackageCandidate(p Package) (Package, error) {
+func (db *BoltDatabase) FindPackageCandidate(p *DefaultPackage) (*DefaultPackage, error) {
 
 	required, err := db.FindPackage(p)
 	if err != nil {
@@ -471,13 +466,13 @@ func (db *BoltDatabase) FindPackageCandidate(p Package) (Package, error) {
 
 // FindPackages return the list of the packages beloging to cat/name  (any versions in requested range)
 // FIXME: Optimize, see inmemorydb
-func (db *BoltDatabase) FindPackages(p Package) (Packages, error) {
+func (db *BoltDatabase) FindPackages(p *DefaultPackage) (Packages, error) {
 	if !p.IsSelector() {
 		pack, err := db.FindPackage(p)
 		if err != nil {
-			return []Package{}, err
+			return []*DefaultPackage{}, err
 		}
-		return []Package{pack}, nil
+		return []*DefaultPackage{pack}, nil
 	}
 
 	// Provides: Treat as the replaced package here
@@ -488,7 +483,7 @@ func (db *BoltDatabase) FindPackages(p Package) (Packages, error) {
 		}
 	}
 
-	var versionsInWorld []Package
+	var versionsInWorld []*DefaultPackage
 	for _, w := range db.World() {
 		if w.GetName() != p.GetName() || w.GetCategory() != p.GetCategory() {
 			continue
@@ -506,13 +501,13 @@ func (db *BoltDatabase) FindPackages(p Package) (Packages, error) {
 }
 
 // FindPackageVersions return the list of the packages beloging to cat/name
-func (db *BoltDatabase) FindPackageVersions(p Package) (Packages, error) {
+func (db *BoltDatabase) FindPackageVersions(p *DefaultPackage) (Packages, error) {
 	// Provides: Treat as the replaced package here
 	if provided, err := db.getProvide(p); err == nil {
 		p = provided
 	}
 
-	var versionsInWorld []Package
+	var versionsInWorld []*DefaultPackage
 	for _, w := range db.World() {
 		if w.GetName() != p.GetName() || w.GetCategory() != p.GetCategory() {
 			continue
@@ -524,7 +519,7 @@ func (db *BoltDatabase) FindPackageVersions(p Package) (Packages, error) {
 }
 
 func (db *BoltDatabase) FindPackageLabel(labelKey string) (Packages, error) {
-	var ans []Package
+	var ans []*DefaultPackage
 
 	for _, pack := range db.World() {
 		if pack.HasLabel(labelKey) {
@@ -535,7 +530,7 @@ func (db *BoltDatabase) FindPackageLabel(labelKey string) (Packages, error) {
 }
 
 func (db *BoltDatabase) FindPackageLabelMatch(pattern string) (Packages, error) {
-	var ans []Package
+	var ans []*DefaultPackage
 
 	re, err := regexp.Compile(pattern)
 	if err != nil {
@@ -555,7 +550,7 @@ func (db *BoltDatabase) FindPackageByFile(pattern string) (Packages, error) {
 	return findPackageByFile(db, pattern)
 }
 func (db *BoltDatabase) FindPackageMatch(pattern string) (Packages, error) {
-	var ans []Package
+	var ans []*DefaultPackage
 
 	re, err := regexp.Compile(pattern)
 	if err != nil {

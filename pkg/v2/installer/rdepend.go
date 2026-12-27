@@ -78,7 +78,7 @@ func (m *ArtifactsManager) ResolveRuntime(task *ResolveRdependsTask) error {
 			for idx, _ := range provides {
 				Debug(fmt.Sprintf("[%s] Add provide %s",
 					p.HumanReadableString(), provides[idx].HumanReadableString()))
-				task.AddRdep2Map(p.(*pkg.DefaultPackage), provides[idx])
+				task.AddRdep2Map(p, provides[idx])
 			}
 		}
 
@@ -86,7 +86,7 @@ func (m *ArtifactsManager) ResolveRuntime(task *ResolveRdependsTask) error {
 			for idx, _ := range requires {
 				Debug(fmt.Sprintf("[%s] Add require %s",
 					p.HumanReadableString(), requires[idx].HumanReadableString()))
-				task.AddRdep2Map(p.(*pkg.DefaultPackage), requires[idx])
+				task.AddRdep2Map(p, requires[idx])
 			}
 		}
 	}

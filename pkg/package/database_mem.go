@@ -21,8 +21,8 @@ var DBInMemoryInstance = &InMemoryDatabase{
 	FinalizerDatabase: map[string]*PackageFinalizer{},
 	Database:          map[string]string{},
 	CacheNoVersion:    map[string]map[string]interface{}{},
-	ProvidesDatabase:  map[string]map[string]Package{},
-	RevDepsDatabase:   map[string]map[string]Package{},
+	ProvidesDatabase:  map[string]map[string]*DefaultPackage{},
+	RevDepsDatabase:   map[string]map[string]*DefaultPackage{},
 	cached:            map[string]interface{}{},
 }
 
@@ -32,8 +32,8 @@ type InMemoryDatabase struct {
 	FileDatabase      map[string][]string
 	FinalizerDatabase map[string]*PackageFinalizer
 	CacheNoVersion    map[string]map[string]interface{}
-	ProvidesDatabase  map[string]map[string]Package
-	RevDepsDatabase   map[string]map[string]Package
+	ProvidesDatabase  map[string]map[string]*DefaultPackage
+	RevDepsDatabase   map[string]map[string]*DefaultPackage
 	cached            map[string]interface{}
 }
 
@@ -45,8 +45,8 @@ func NewInMemoryDatabase(singleton bool) PackageDatabase {
 			FileDatabase:     map[string][]string{},
 			Database:         map[string]string{},
 			CacheNoVersion:   map[string]map[string]interface{}{},
-			ProvidesDatabase: map[string]map[string]Package{},
-			RevDepsDatabase:  map[string]map[string]Package{},
+			ProvidesDatabase: map[string]map[string]*DefaultPackage{},
+			RevDepsDatabase:  map[string]map[string]*DefaultPackage{},
 			cached:           map[string]interface{}{},
 		}
 	}
@@ -98,7 +98,7 @@ func (db *InMemoryDatabase) Retrieve(ID string) ([]byte, error) {
 	return enc, nil
 }
 
-func (db *InMemoryDatabase) GetPackage(ID string) (Package, error) {
+func (db *InMemoryDatabase) GetPackage(ID string) (*DefaultPackage, error) {
 
 	enc, err := db.Retrieve(ID)
 	if err != nil {
@@ -119,7 +119,7 @@ func (db *InMemoryDatabase) GetPackage(ID string) (Package, error) {
 	return p, nil
 }
 
-func (db *InMemoryDatabase) GetAllPackages(packages chan Package) error {
+func (db *InMemoryDatabase) GetAllPackages(packages chan *DefaultPackage) error {
 	packs := db.GetPackages()
 	for _, p := range packs {
 		pack, err := db.GetPackage(p)
@@ -131,7 +131,7 @@ func (db *InMemoryDatabase) GetAllPackages(packages chan Package) error {
 	return nil
 }
 
-func (db *InMemoryDatabase) getRevdeps(p Package, visited map[string]interface{}) (Packages, error) {
+func (db *InMemoryDatabase) getRevdeps(p *DefaultPackage, visited map[string]interface{}) (Packages, error) {
 	var versionsInWorld Packages
 	if _, ok := visited[p.HumanReadableString()]; ok {
 		return versionsInWorld, nil
@@ -169,44 +169,37 @@ func (db *InMemoryDatabase) getRevdeps(p Package, visited map[string]interface{}
 // GetRevdeps returns the package reverse dependencies,
 // matching also selectors in versions (>, <, >=, <=)
 // TODO: Code should use db explictly
-func (db *InMemoryDatabase) GetRevdeps(p Package) (Packages, error) {
+func (db *InMemoryDatabase) GetRevdeps(p *DefaultPackage) (Packages, error) {
 	return db.getRevdeps(p, make(map[string]interface{}))
 }
 
 // Encode encodes the package to string.
 // It returns an ID which can be used to retrieve the package later on.
-func (db *InMemoryDatabase) CreatePackage(p Package) (string, error) {
-	pd, ok := p.(*DefaultPackage)
-	if !ok {
-		return "", errors.New("InMemoryDatabase suports only DefaultPackage")
-	}
-
-	res, err := pd.JSON()
+func (db *InMemoryDatabase) CreatePackage(p *DefaultPackage) (string, error) {
+	res, err := p.JSON()
 	if err != nil {
 		return "", err
 	}
 
-	ID, err := db.Create(pd.GetFingerPrint(), res)
+	ID, err := db.Create(p.GetFingerPrint(), res)
 	if err != nil {
 		return "", err
 	}
 
-	db.populateCaches(pd)
+	db.populateCaches(p)
 
 	return ID, nil
 }
 
-func (db *InMemoryDatabase) updateRevDep(k, v string, b Package) {
+func (db *InMemoryDatabase) updateRevDep(k, v string, b *DefaultPackage) {
 	_, ok := db.RevDepsDatabase[k]
 	if !ok {
-		db.RevDepsDatabase[k] = make(map[string]Package)
+		db.RevDepsDatabase[k] = make(map[string]*DefaultPackage)
 	}
 	db.RevDepsDatabase[k][v] = b.Clone()
 }
 
-func (db *InMemoryDatabase) populateCaches(p Package) {
-	pd, _ := p.(*DefaultPackage)
-
+func (db *InMemoryDatabase) populateCaches(p *DefaultPackage) {
 	// Create extra cache between package -> []versions
 	db.Lock()
 	if db.cached == nil {
@@ -220,9 +213,9 @@ func (db *InMemoryDatabase) populateCaches(p Package) {
 	db.cached[p.GetFingerPrint()] = nil
 
 	// Provides: Store package provides, we will reuse this when walking deps
-	for _, provide := range pd.Provides {
+	for _, provide := range p.Provides {
 		if _, ok := db.ProvidesDatabase[provide.GetPackageName()]; !ok {
-			db.ProvidesDatabase[provide.GetPackageName()] = make(map[string]Package)
+			db.ProvidesDatabase[provide.GetPackageName()] = make(map[string]*DefaultPackage)
 
 		}
 
@@ -233,7 +226,7 @@ func (db *InMemoryDatabase) populateCaches(p Package) {
 	if !ok {
 		db.CacheNoVersion[p.GetPackageName()] = make(map[string]interface{})
 	}
-	db.CacheNoVersion[p.GetPackageName()][p.GetVersion()] = pd
+	db.CacheNoVersion[p.GetPackageName()][p.GetVersion()] = p
 
 	db.Unlock()
 
@@ -242,32 +235,32 @@ func (db *InMemoryDatabase) populateCaches(p Package) {
 	// We cycle over reverse dependency of a package to update their entry if they are matching
 	// the version selector
 	db.Lock()
-	toUpdate, ok := db.RevDepsDatabase[pd.GetPackageName()]
+	toUpdate, ok := db.RevDepsDatabase[p.GetPackageName()]
 	if ok {
 		for _, pp := range toUpdate {
 			for _, re := range pp.GetRequires() {
-				if match, _ := pd.VersionMatchSelector(re.GetVersion(), nil); match {
-					db.updateRevDep(pd.GetFingerPrint(), pp.GetFingerPrint(), pp)
+				if match, _ := p.VersionMatchSelector(re.GetVersion(), nil); match {
+					db.updateRevDep(p.GetFingerPrint(), pp.GetFingerPrint(), pp)
 				}
 			}
 		}
 	}
 	db.Unlock()
 
-	for _, re := range pd.GetRequires() {
+	for _, re := range p.GetRequires() {
 		packages, _ := db.FindPackages(re)
 		db.Lock()
 		for _, pa := range packages {
-			db.updateRevDep(pa.GetFingerPrint(), pd.GetFingerPrint(), pd)
-			db.updateRevDep(pa.GetPackageName(), pd.GetPackageName(), pd)
+			db.updateRevDep(pa.GetFingerPrint(), p.GetFingerPrint(), p)
+			db.updateRevDep(pa.GetPackageName(), p.GetPackageName(), p)
 		}
-		db.updateRevDep(re.GetFingerPrint(), pd.GetFingerPrint(), pd)
-		db.updateRevDep(re.GetPackageName(), pd.GetPackageName(), pd)
+		db.updateRevDep(re.GetFingerPrint(), p.GetFingerPrint(), p)
+		db.updateRevDep(re.GetPackageName(), p.GetPackageName(), p)
 		db.Unlock()
 	}
 }
 
-func (db *InMemoryDatabase) getProvide(p Package) (Package, error) {
+func (db *InMemoryDatabase) getProvide(p *DefaultPackage) (*DefaultPackage, error) {
 
 	db.Lock()
 
@@ -317,13 +310,8 @@ func (db *InMemoryDatabase) Copy() (PackageDatabase, error) {
 	return copy(db)
 }
 
-func (db *InMemoryDatabase) encodePackage(p Package) (string, string, error) {
-	pd, ok := p.(*DefaultPackage)
-	if !ok {
-		return "", "", errors.New("InMemoryDatabase suports only DefaultPackage")
-	}
-
-	res, err := pd.JSON()
+func (db *InMemoryDatabase) encodePackage(p *DefaultPackage) (string, string, error) {
+	res, err := p.JSON()
 	if err != nil {
 		return "", "", err
 	}
@@ -332,7 +320,7 @@ func (db *InMemoryDatabase) encodePackage(p Package) (string, string, error) {
 	return p.GetFingerPrint(), enc, nil
 }
 
-func (db *InMemoryDatabase) FindPackage(p Package) (Package, error) {
+func (db *InMemoryDatabase) FindPackage(p *DefaultPackage) (*DefaultPackage, error) {
 
 	// Provides: Return the replaced package here
 	if provided, err := db.getProvide(p); err == nil {
@@ -343,7 +331,7 @@ func (db *InMemoryDatabase) FindPackage(p Package) (Package, error) {
 }
 
 // FindPackages return the list of the packages beloging to cat/name
-func (db *InMemoryDatabase) FindPackageVersions(p Package) (Packages, error) {
+func (db *InMemoryDatabase) FindPackageVersions(p *DefaultPackage) (Packages, error) {
 	// Provides: Treat as the replaced package here
 	if provided, err := db.getProvide(p); err == nil {
 		p = provided
@@ -354,7 +342,7 @@ func (db *InMemoryDatabase) FindPackageVersions(p Package) (Packages, error) {
 	if !ok {
 		return nil, errors.New("No versions found for package")
 	}
-	var versionsInWorld []Package
+	var versionsInWorld []*DefaultPackage
 	for _, i := range versions {
 		w := i.(*DefaultPackage)
 		versionsInWorld = append(versionsInWorld, w)
@@ -364,13 +352,13 @@ func (db *InMemoryDatabase) FindPackageVersions(p Package) (Packages, error) {
 }
 
 // FindPackages return the list of the packages beloging to cat/name (any versions in requested range)
-func (db *InMemoryDatabase) FindPackages(p Package) (Packages, error) {
+func (db *InMemoryDatabase) FindPackages(p *DefaultPackage) (Packages, error) {
 	if !p.IsSelector() {
 		pack, err := db.FindPackage(p)
 		if err != nil {
-			return []Package{}, err
+			return []*DefaultPackage{}, err
 		}
-		return []Package{pack}, nil
+		return []*DefaultPackage{pack}, nil
 	}
 	// Provides: Treat as the replaced package here
 	if provided, err := db.getProvide(p); err == nil {
@@ -393,7 +381,7 @@ func (db *InMemoryDatabase) FindPackages(p Package) (Packages, error) {
 	if !ok {
 		return nil, errors.New(fmt.Sprintf("No versions found for: %s", p.HumanReadableString()))
 	}
-	var versionsInWorld []Package
+	var versionsInWorld []*DefaultPackage
 	for _, p := range matches {
 		w, err := db.FindPackage(p)
 		if err != nil {
@@ -404,7 +392,7 @@ func (db *InMemoryDatabase) FindPackages(p Package) (Packages, error) {
 	return Packages(versionsInWorld), nil
 }
 
-func (db *InMemoryDatabase) UpdatePackage(p Package) error {
+func (db *InMemoryDatabase) UpdatePackage(p *DefaultPackage) error {
 
 	_, enc, err := db.encodePackage(p)
 	if err != nil {
@@ -431,7 +419,7 @@ func (db *InMemoryDatabase) Clean() error {
 	return nil
 }
 
-func (db *InMemoryDatabase) GetPackageFinalizer(p Package) (*PackageFinalizer, error) {
+func (db *InMemoryDatabase) GetPackageFinalizer(p *DefaultPackage) (*PackageFinalizer, error) {
 
 	db.Lock()
 	defer db.Unlock()
@@ -451,14 +439,14 @@ func (db *InMemoryDatabase) SetPackageFinalizer(p *PackageFinalizer) error {
 	return nil
 }
 
-func (db *InMemoryDatabase) RemovePackageFinalizer(p Package) error {
+func (db *InMemoryDatabase) RemovePackageFinalizer(p *DefaultPackage) error {
 	db.Lock()
 	defer db.Unlock()
 	delete(db.FinalizerDatabase, p.GetFingerPrint())
 	return nil
 }
 
-func (db *InMemoryDatabase) GetPackageFiles(p Package) ([]string, error) {
+func (db *InMemoryDatabase) GetPackageFiles(p *DefaultPackage) ([]string, error) {
 
 	db.Lock()
 	defer db.Unlock()
@@ -476,14 +464,14 @@ func (db *InMemoryDatabase) SetPackageFiles(p *PackageFile) error {
 	db.FileDatabase[p.PackageFingerprint] = p.Files
 	return nil
 }
-func (db *InMemoryDatabase) RemovePackageFiles(p Package) error {
+func (db *InMemoryDatabase) RemovePackageFiles(p *DefaultPackage) error {
 	db.Lock()
 	defer db.Unlock()
 	delete(db.FileDatabase, p.GetFingerPrint())
 	return nil
 }
 
-func (db *InMemoryDatabase) RemovePackage(p Package) error {
+func (db *InMemoryDatabase) RemovePackage(p *DefaultPackage) error {
 	db.Lock()
 	defer db.Unlock()
 
@@ -493,7 +481,7 @@ func (db *InMemoryDatabase) RemovePackage(p Package) error {
 	return nil
 }
 func (db *InMemoryDatabase) World() Packages {
-	var all []Package
+	var all []*DefaultPackage
 	// FIXME: This should all be locked in the db - for now forbid the solver to be run in threads.
 	for _, k := range db.GetPackages() {
 		pack, err := db.GetPackage(k)
@@ -504,7 +492,7 @@ func (db *InMemoryDatabase) World() Packages {
 	return Packages(all)
 }
 
-func (db *InMemoryDatabase) FindPackageCandidate(p Package) (Package, error) {
+func (db *InMemoryDatabase) FindPackageCandidate(p *DefaultPackage) (*DefaultPackage, error) {
 
 	required, err := db.FindPackage(p)
 	if err != nil {
@@ -527,7 +515,7 @@ func (db *InMemoryDatabase) FindPackageCandidate(p Package) (Package, error) {
 }
 
 func (db *InMemoryDatabase) FindPackageLabel(labelKey string) (Packages, error) {
-	var ans []Package
+	var ans []*DefaultPackage
 
 	for _, k := range db.GetPackages() {
 		pack, err := db.GetPackage(k)
@@ -543,7 +531,7 @@ func (db *InMemoryDatabase) FindPackageLabel(labelKey string) (Packages, error) 
 }
 
 func (db *InMemoryDatabase) FindPackageLabelMatch(pattern string) (Packages, error) {
-	var ans []Package
+	var ans []*DefaultPackage
 
 	re := regexp.MustCompile(pattern)
 	if re == nil {
@@ -564,7 +552,7 @@ func (db *InMemoryDatabase) FindPackageLabelMatch(pattern string) (Packages, err
 }
 
 func (db *InMemoryDatabase) FindPackageMatch(pattern string) (Packages, error) {
-	var ans []Package
+	var ans []*DefaultPackage
 
 	re := regexp.MustCompile(pattern)
 	if re == nil {

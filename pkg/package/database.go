@@ -23,29 +23,29 @@ type PackageSet interface {
 	Clone(PackageDatabase) error
 	Copy() (PackageDatabase, error)
 
-	GetRevdeps(p Package) (Packages, error)
+	GetRevdeps(p *DefaultPackage) (Packages, error)
 	GetPackages() []string //Ids
-	CreatePackage(pkg Package) (string, error)
-	GetPackage(ID string) (Package, error)
+	CreatePackage(pkg *DefaultPackage) (string, error)
+	GetPackage(ID string) (*DefaultPackage, error)
 	Clean() error
-	FindPackage(Package) (Package, error)
-	FindPackages(p Package) (Packages, error)
-	UpdatePackage(p Package) error
-	GetAllPackages(packages chan Package) error
-	RemovePackage(Package) error
+	FindPackage(*DefaultPackage) (*DefaultPackage, error)
+	FindPackages(p *DefaultPackage) (Packages, error)
+	UpdatePackage(p *DefaultPackage) error
+	GetAllPackages(packages chan *DefaultPackage) error
+	RemovePackage(*DefaultPackage) error
 
-	GetPackageFiles(Package) ([]string, error)
+	GetPackageFiles(*DefaultPackage) ([]string, error)
 	SetPackageFiles(*PackageFile) error
-	RemovePackageFiles(Package) error
-	FindPackageVersions(p Package) (Packages, error)
+	RemovePackageFiles(*DefaultPackage) error
+	FindPackageVersions(p *DefaultPackage) (Packages, error)
 	World() Packages
 
 	// Finalizers
-	GetPackageFinalizer(Package) (*PackageFinalizer, error)
+	GetPackageFinalizer(*DefaultPackage) (*PackageFinalizer, error)
 	SetPackageFinalizer(*PackageFinalizer) error
-	RemovePackageFinalizer(Package) error
+	RemovePackageFinalizer(*DefaultPackage) error
 
-	FindPackageCandidate(p Package) (Package, error)
+	FindPackageCandidate(p *DefaultPackage) (*DefaultPackage, error)
 	FindPackageLabel(labelKey string) (Packages, error)
 	FindPackageLabelMatch(pattern string) (Packages, error)
 	FindPackageMatch(pattern string) (Packages, error)

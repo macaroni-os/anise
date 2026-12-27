@@ -1349,7 +1349,7 @@ func (s *Solver) artefactIsInConflict(art *artifact.PackageArtifact) bool {
 						p.HumanReadableString(), val[0].HumanReadableString()))
 				} else {
 
-					ps := c.Clone().(*pkg.DefaultPackage)
+					ps := c.Clone()
 					ps.Version = ">=0"
 
 					// Check if the conflicts is related to a package
@@ -1434,28 +1434,28 @@ func (s *Solver) prepareConflictsAndSystemMap(systemPkgs *pkg.Packages, withReve
 			pconflicts := p.GetConflicts()
 			if len(pconflicts) > 0 {
 				for _, c := range pconflicts {
-					s.conflictsMap.Add(c.PackageName(), p.(*pkg.DefaultPackage))
+					s.conflictsMap.Add(c.PackageName(), p)
 				}
 			}
 		}
 
-		if len(p.(*pkg.DefaultPackage).Provides) > 0 {
-			for _, prov := range p.(*pkg.DefaultPackage).Provides {
-				s.providesMap.Add(prov.PackageName(), p.(*pkg.DefaultPackage))
+		if len(p.Provides) > 0 {
+			for _, prov := range p.Provides {
+				s.providesMap.Add(prov.PackageName(), p)
 			}
 		}
 
 		if withReverseRequires {
 			// POST: Register the map of the reverse requires for all
 			//       required packages of the selected package.
-			if len(p.(*pkg.DefaultPackage).PackageRequires) > 0 {
-				for _, req := range p.(*pkg.DefaultPackage).PackageRequires {
-					s.requiresMap.Add(req.PackageName(), p.(*pkg.DefaultPackage))
+			if len(p.PackageRequires) > 0 {
+				for _, req := range p.PackageRequires {
+					s.requiresMap.Add(req.PackageName(), p)
 				}
 			}
 		}
 
-		s.systemMap.Add(p.PackageName(), p.(*pkg.DefaultPackage))
+		s.systemMap.Add(p.PackageName(), p)
 	}
 
 }

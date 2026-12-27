@@ -33,7 +33,7 @@ func copy(src PackageDatabase) (PackageDatabase, error) {
 
 func findPackageByFile(db PackageDatabase, pattern string) (Packages, error) {
 
-	var ans []Package
+	var ans []*DefaultPackage
 
 	re, err := regexp.Compile(pattern)
 	if err != nil {

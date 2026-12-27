@@ -7,6 +7,7 @@ package pkg_test
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 
 	. "github.com/macaroni-os/anise/pkg/package"
@@ -78,7 +79,7 @@ var _ = Describe("BoltDB Database", func() {
 			a11 := NewPackage("A", "1.1", []*DefaultPackage{}, []*DefaultPackage{})
 			a01 := NewPackage("A", "0.1", []*DefaultPackage{}, []*DefaultPackage{})
 			re := regexp.MustCompile("project[0-9][=].*")
-			for _, p := range []Package{a1, a11, a01} {
+			for _, p := range []*DefaultPackage{a1, a11, a01} {
 				_, err := db.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -296,6 +297,45 @@ var _ = Describe("BoltDB Database", func() {
 
 		})
 
+	})
+
+	Context("Existing database", func() {
+
+		// NOTE: The fixture has been created when Package was
+		//       an interface. The names of the structs are used
+		//       by storm as bucket names and can't be changed.
+		It("Reads a database created by a previous release", func() {
+			data, err := os.ReadFile("../../tests/fixtures/boltdb/anise.db")
+			Expect(err).ToNot(HaveOccurred())
+
+			// Use a copy to avoid changes to the fixture.
+			dbfile := filepath.Join(GinkgoT().TempDir(), "anise.db")
+			err = os.WriteFile(dbfile, data, 0600)
+			Expect(err).ToNot(HaveOccurred())
+
+			olddb := NewBoltDatabase(dbfile)
+			defer olddb.Close()
+
+			Expect(len(olddb.World())).To(Equal(2))
+
+			b, err := olddb.FindPackage(NewPackageWithCatThin("cat", "b", "1.1"))
+			Expect(err).ToNot(HaveOccurred())
+			Expect(b.ID).To(Equal(2))
+			Expect(b.GetRequires()[0].HumanReadableString()).To(Equal("cat/a->=1.0"))
+			Expect(b.GetConflicts()[0].HumanReadableString()).To(Equal("cat/c-<2.0"))
+			Expect(b.GetProvides()[0].HumanReadableString()).To(Equal("virtual/b-1.0"))
+			Expect(b.GetLabels()).To(Equal(map[string]string{"label1": "value1"}))
+			Expect(b.GetAnnotationByKey("annotation1")).To(Equal("value1"))
+			Expect(b.GetUses()).To(Equal([]string{"use1"}))
+
+			files, err := olddb.GetPackageFiles(b)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(files).To(Equal([]string{"usr/bin/b"}))
+
+			finalizer, err := olddb.GetPackageFinalizer(b)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(finalizer.Install).To(Equal([]string{"echo b"}))
+		})
 	})
 
 })

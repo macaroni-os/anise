@@ -398,7 +398,7 @@ func (m *ArtifactsManager) _install_s1(
 	for _, p := range *syspkgs {
 		if p.HasProvides() {
 			for _, pp := range p.GetProvides() {
-				provMap[pp.PackageName()] = p.(*pkg.DefaultPackage)
+				provMap[pp.PackageName()] = p
 			}
 		}
 	}

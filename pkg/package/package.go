@@ -29,97 +29,11 @@ import (
 	"github.com/pkg/errors"
 )
 
-// Package is a package interface (TBD)
-// FIXME: Currently some of the methods are returning DefaultPackages due to JSON serialization of the package
-type Package interface {
-	Encode(PackageDatabase) (string, error)
-	Related(definitiondb PackageDatabase) Packages
-
-	GetFingerPrint() string
-	GetPackageName() string
-	ImageID() string
-	Requires([]*DefaultPackage) Package
-	HasRequires() bool
-	Conflicts([]*DefaultPackage) Package
-	Revdeps(PackageDatabase) Packages
-	LabelDeps(PackageDatabase, string) Packages
-
-	GetProvides() []*DefaultPackage
-	SetProvides([]*DefaultPackage) Package
-	HasProvides() bool
-	GetProvidePackage(string) *DefaultPackage
-
-	GetRequires() []*DefaultPackage
-	GetConflicts() []*DefaultPackage
-	Expand(PackageDatabase) (Packages, error)
-	SetCategory(string)
-
-	GetName() string
-	SetName(string)
-	GetCategory() string
-	PackageName() string
-
-	GetVersion() string
-	SetVersion(string)
-	RequiresContains(PackageDatabase, Package) (bool, error)
-	Matches(m Package) bool
-	AtomMatches(m Package) bool
-	BumpBuildVersion() error
-
-	AddUse(use string)
-	RemoveUse(use string)
-	GetUses() []string
-
-	Yaml() ([]byte, error)
-	Explain()
-
-	SetPath(string)
-	GetPath() string
-	Rel(string) string
-
-	GetDescription() string
-	SetDescription(string)
-
-	AddURI(string)
-	GetURI() []string
-
-	SetLicense(string)
-	GetLicense() string
-
-	AddLabel(string, string)
-	GetLabels() map[string]string
-	HasLabel(string) bool
-	MatchLabel(*regexp.Regexp) bool
-
-	AddAnnotation(string, interface{})
-	GetAnnotations() map[string]interface{}
-	HasAnnotation(string) bool
-	MatchAnnotation(*regexp.Regexp) bool
-	GetAnnotationByKey(k string) interface{}
-
-	IsHidden() bool
-	IsSelector() bool
-	VersionMatchSelector(string, version.Versioner) (bool, error)
-	SelectorMatchVersion(string, version.Versioner) (bool, error)
-
-	String() string
-	HumanReadableString() string
-	HashFingerprint(string) string
-
-	SetBuildTimestamp(s string)
-	GetBuildTimestamp() string
-
-	Clone() Package
-
-	GetMetadataFilePath() string
-	SetTreeDir(s string)
-	GetTreeDir() string
-
-	JSON() ([]byte, error)
-
-	GetRepository() string
-	SetRepository(string)
-}
+// Package is an alias of *DefaultPackage maintained for
+// compatibility with the external projects.
+//
+// Deprecated: use *DefaultPackage
+type Package = *DefaultPackage
 
 const (
 	PackageMetaSuffix     = "metadata.yaml"
@@ -127,11 +41,11 @@ const (
 	PackageDefinitionFile = "definition.yaml"
 )
 
-type Packages []Package
+type Packages []*DefaultPackage
 
 type DefaultPackages []*DefaultPackage
 
-type PackageMap map[string]Package
+type PackageMap map[string]*DefaultPackage
 
 func (pm PackageMap) String() string {
 	rr := []string{}
@@ -369,7 +283,7 @@ func (p *DefaultPackage) PackageName() string {
 	}
 }
 
-func FromString(s string) Package {
+func FromString(s string) *DefaultPackage {
 	var unescaped DefaultPackage
 
 	err := json.Unmarshal([]byte(s), &unescaped)
@@ -563,7 +477,7 @@ func (p *DefaultPackage) GetProvidePackage(pname string) *DefaultPackage {
 func (p *DefaultPackage) GetProvides() []*DefaultPackage {
 	return p.Provides
 }
-func (p *DefaultPackage) SetProvides(req []*DefaultPackage) Package {
+func (p *DefaultPackage) SetProvides(req []*DefaultPackage) *DefaultPackage {
 	p.Provides = req
 	return p
 }
@@ -579,27 +493,27 @@ func (p *DefaultPackage) GetRequires() []*DefaultPackage {
 func (p *DefaultPackage) GetConflicts() []*DefaultPackage {
 	return p.PackageConflicts
 }
-func (p *DefaultPackage) Requires(req []*DefaultPackage) Package {
+func (p *DefaultPackage) Requires(req []*DefaultPackage) *DefaultPackage {
 	p.PackageRequires = req
 	return p
 }
-func (p *DefaultPackage) Conflicts(req []*DefaultPackage) Package {
+func (p *DefaultPackage) Conflicts(req []*DefaultPackage) *DefaultPackage {
 	p.PackageConflicts = req
 	return p
 }
-func (p *DefaultPackage) Clone() Package {
+func (p *DefaultPackage) Clone() *DefaultPackage {
 	new := &DefaultPackage{}
 	copier.Copy(&new, &p)
 	return new
 }
-func (p *DefaultPackage) Matches(m Package) bool {
+func (p *DefaultPackage) Matches(m *DefaultPackage) bool {
 	if p.GetFingerPrint() == m.GetFingerPrint() {
 		return true
 	}
 	return false
 }
 
-func (p *DefaultPackage) AtomMatches(m Package) bool {
+func (p *DefaultPackage) AtomMatches(m *DefaultPackage) bool {
 	if p.GetName() == m.GetName() && p.GetCategory() == m.GetCategory() {
 		return true
 	}
@@ -829,7 +743,7 @@ func (p *DefaultPackage) Admit(a *DefaultPackage) (bool, error) {
 	return true, nil
 }
 
-func walkPackage(p Package, definitiondb PackageDatabase, visited map[string]interface{}) Packages {
+func walkPackage(p *DefaultPackage, definitiondb PackageDatabase, visited map[string]interface{}) Packages {
 	var versionsInWorld Packages
 	if _, ok := visited[p.HumanReadableString()]; ok {
 		return versionsInWorld
@@ -883,11 +797,11 @@ func (p *DefaultPackage) LabelDeps(definitiondb PackageDatabase, labelKey string
 	return pkgsWithLabelInWorld
 }
 
-func DecodePackage(ID string, db PackageDatabase) (Package, error) {
+func DecodePackage(ID string, db PackageDatabase) (*DefaultPackage, error) {
 	return db.GetPackage(ID)
 }
 
-func (pack *DefaultPackage) scanRequires(definitiondb PackageDatabase, s Package, visited map[string]interface{}) (bool, error) {
+func (pack *DefaultPackage) scanRequires(definitiondb PackageDatabase, s *DefaultPackage, visited map[string]interface{}) (bool, error) {
 	if _, ok := visited[pack.HumanReadableString()]; ok {
 		return false, nil
 	}
@@ -919,18 +833,18 @@ func (pack *DefaultPackage) scanRequires(definitiondb PackageDatabase, s Package
 
 // RequiresContains recursively scans into the database packages dependencies to find a match with the given package
 // It is used by the solver during uninstall.
-func (pack *DefaultPackage) RequiresContains(definitiondb PackageDatabase, s Package) (bool, error) {
+func (pack *DefaultPackage) RequiresContains(definitiondb PackageDatabase, s *DefaultPackage) (bool, error) {
 	return pack.scanRequires(definitiondb, s, make(map[string]interface{}))
 }
 
 // Best returns the best version of the package (the most bigger) from a list
 // Accepts a versioner interface to change the ordering policy. If null is supplied
 // It defaults to version.WrappedVersioner which supports both semver and debian versioning
-func (set Packages) Best(v version.Versioner) Package {
+func (set Packages) Best(v version.Versioner) *DefaultPackage {
 	if v == nil {
 		v = &version.WrappedVersioner{}
 	}
-	var versionsMap map[string]Package = make(map[string]Package)
+	var versionsMap map[string]*DefaultPackage = make(map[string]*DefaultPackage)
 	if len(set) == 0 {
 		panic("Best needs a list with elements")
 	}
@@ -945,7 +859,7 @@ func (set Packages) Best(v version.Versioner) Package {
 	return versionsMap[sorted[len(sorted)-1]]
 }
 
-func (set Packages) Find(packageName string) (Package, error) {
+func (set Packages) Find(packageName string) (*DefaultPackage, error) {
 	for _, p := range set {
 		if p.GetPackageName() == packageName {
 			return p, nil
@@ -957,7 +871,7 @@ func (set Packages) Find(packageName string) (Package, error) {
 
 func (set Packages) Unique() Packages {
 	var result Packages
-	uniq := make(map[string]Package)
+	uniq := make(map[string]*DefaultPackage)
 	for _, p := range set {
 		uniq[p.GetFingerPrint()] = p
 	}

@@ -10,7 +10,7 @@ func (p *Packages) ToMap() *map[string]*DefaultPackage {
 	ans := make(map[string]*DefaultPackage, 0)
 
 	for _, p := range *p {
-		ans[p.PackageName()] = p.(*DefaultPackage)
+		ans[p.PackageName()] = p
 	}
 
 	return &ans

@@ -39,7 +39,7 @@ var _ = Describe("Package", func() {
 		re := regexp.MustCompile("project[0-9][=].*")
 		It("Expands correctly", func() {
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a1, a11, a01} {
+			for _, p := range []*DefaultPackage{a1, a11, a01} {
 				_, err := definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -77,7 +77,7 @@ var _ = Describe("Package", func() {
 		It("Expands correctly", func() {
 			var err error
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, b} {
+			for _, p := range []*DefaultPackage{a, b} {
 				_, err = definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -105,7 +105,7 @@ var _ = Describe("Package", func() {
 		It("Expands correctly", func() {
 			var err error
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, b} {
+			for _, p := range []*DefaultPackage{a, b} {
 				_, err = definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -159,7 +159,7 @@ var _ = Describe("Package", func() {
 		d := NewPackage("D", "0.1", []*DefaultPackage{}, []*DefaultPackage{})
 		It("Computes correctly", func() {
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, b, c, d} {
+			for _, p := range []*DefaultPackage{a, b, c, d} {
 				_, err := definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -179,7 +179,7 @@ var _ = Describe("Package", func() {
 
 		It("Computes correctly", func() {
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, b, c, d, e} {
+			for _, p := range []*DefaultPackage{a, b, c, d, e} {
 				_, err := definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -200,7 +200,7 @@ var _ = Describe("Package", func() {
 
 		It("doesn't resolve selectors", func() {
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, b, c, d, e} {
+			for _, p := range []*DefaultPackage{a, b, c, d, e} {
 				_, err := definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -217,7 +217,7 @@ var _ = Describe("Package", func() {
 
 		It("Computes correctly", func() {
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, b, c, d, e} {
+			for _, p := range []*DefaultPackage{a, b, c, d, e} {
 				_, err := definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -239,7 +239,7 @@ var _ = Describe("Package", func() {
 
 		It("Computes correctly", func() {
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, b, c, d, e} {
+			for _, p := range []*DefaultPackage{a, b, c, d, e} {
 				_, err := definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -263,7 +263,7 @@ var _ = Describe("Package", func() {
 
 		It("Computes correctly", func() {
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, b, c, d, e} {
+			for _, p := range []*DefaultPackage{a, b, c, d, e} {
 				_, err := definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}
@@ -285,7 +285,7 @@ var _ = Describe("Package", func() {
 
 		It("returns correctly", func() {
 			definitions := NewInMemoryDatabase(false)
-			for _, p := range []Package{a, a1, a11, a01} {
+			for _, p := range []*DefaultPackage{a, a1, a11, a01} {
 				_, err := definitions.CreatePackage(p)
 				Expect(err).ToNot(HaveOccurred())
 			}

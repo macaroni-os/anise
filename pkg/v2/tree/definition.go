@@ -63,7 +63,7 @@ func ReadDefinitionFromCollection(cFile string, atom *pkg.DefaultPackage) (*pkg.
 	return nil, fmt.Errorf("Package %s not found on collection", atom.HumanReadableString())
 }
 
-func WriteDefinitionFile(p pkg.Package, definitionFilePath string) error {
+func WriteDefinitionFile(p *pkg.DefaultPackage, definitionFilePath string) error {
 	data, err := spectooling.NewDefaultPackageSanitized(p).Yaml()
 	if err != nil {
 		return err

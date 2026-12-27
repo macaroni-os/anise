@@ -224,9 +224,9 @@ func (a *PackageArtifact) GetPackage() *pkg.DefaultPackage {
 	var ans *pkg.DefaultPackage = nil
 
 	if a.Runtime != nil {
-		ans = a.Runtime.Clone().(*pkg.DefaultPackage)
+		ans = a.Runtime.Clone()
 	} else if a.CompileSpec != nil && a.CompileSpec.Package != nil {
-		ans = a.CompileSpec.Package.Clone().(*pkg.DefaultPackage)
+		ans = a.CompileSpec.Package.Clone()
 
 		// Add copy entry as dependencies
 		if len(a.CompileSpec.Copy) > 0 {
@@ -234,7 +234,7 @@ func (a *PackageArtifact) GetPackage() *pkg.DefaultPackage {
 
 				if a.CompileSpec.Copy[idx].Package != nil {
 					ans.PackageRequires = append(ans.PackageRequires,
-						a.CompileSpec.Copy[idx].Package.Clone().(*pkg.DefaultPackage),
+						a.CompileSpec.Copy[idx].Package.Clone(),
 					)
 				}
 			}

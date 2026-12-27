@@ -41,7 +41,7 @@ func NewDefaultPackageSanitizedFromYaml(data []byte) (*DefaultPackageSanitized, 
 	return ans, nil
 }
 
-func NewDefaultPackageSanitized(p pkg.Package) *DefaultPackageSanitized {
+func NewDefaultPackageSanitized(p *pkg.DefaultPackage) *DefaultPackageSanitized {
 	ans := &DefaultPackageSanitized{
 		Name:        p.GetName(),
 		Version:     p.GetVersion(),

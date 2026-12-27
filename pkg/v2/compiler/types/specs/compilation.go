@@ -16,7 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func NewCompilationSpec(b []byte, p pkg.Package) (*CompilationSpec, error) {
+func NewCompilationSpec(b []byte, p *pkg.DefaultPackage) (*CompilationSpec, error) {
 	var spec CompilationSpec
 	var packageDefinition pkg.DefaultPackage
 	err := yaml.Unmarshal(b, &spec)
@@ -32,7 +32,7 @@ func NewCompilationSpec(b []byte, p pkg.Package) (*CompilationSpec, error) {
 	// When we have been passed a bytes slice, parse it as a package
 	// and updates requires/conflicts/provides.
 	// This is required in order to allow manipulation of such fields with templating
-	copy := *p.(*pkg.DefaultPackage)
+	copy := *p
 	spec.Package = &copy
 	if len(packageDefinition.GetRequires()) != 0 {
 		spec.Package.Requires(packageDefinition.GetRequires())
@@ -57,7 +57,7 @@ func (cs *CompilationSpec) IsValid() (bool, error) {
 	return true, nil
 }
 
-func (cs *CompilationSpec) GetPackage() pkg.Package {
+func (cs *CompilationSpec) GetPackage() *pkg.DefaultPackage {
 	return cs.Package
 }
 

@@ -77,12 +77,7 @@ func (m *ArtifactsManager) findProviders(p *pkg.DefaultPackage) ([]*pkg.DefaultP
 		return ans, err
 	}
 
-	for _, w := range m.Database.World() {
-		installed, ok := w.(*pkg.DefaultPackage)
-		if !ok {
-			continue
-		}
-
+	for _, installed := range m.Database.World() {
 		for _, prov := range installed.GetProvides() {
 			if !prov.AtomMatches(p) {
 				continue
@@ -156,7 +151,7 @@ func (m *ArtifactsManager) Uninstall(opts *UninstallOpts, targetRootfs string, p
 				))
 			}
 		} else {
-			matchedPkgs = append(matchedPkgs, packs[0].(*pkg.DefaultPackage))
+			matchedPkgs = append(matchedPkgs, packs[0])
 		}
 	}
 
