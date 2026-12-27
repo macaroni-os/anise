@@ -7,6 +7,9 @@ package solver
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +37,23 @@ type Solver struct {
 	availableArtsMap *artifact.ArtifactsMap `yaml:"-" json:"-"`
 	candidatesMap    *artifact.ArtifactsMap `yaml:"-" json:"-"`
 
+	// Names added on candidatesMap and on availableArtsMap in order of
+	// insertion. Used to drop the last without copying the maps.
+	candidatesQueue []queuedCandidate
+	availableQueue  []string
+	// Versions excluded on the current attempt for every package
+	// and versions to exclude on the next attempts.
+	banned   map[string][]string
+	blockers []*pkg.PackageThin
+	// Versions discarded by the solver with the reason.
+	reasons []*SolverReason
+
 	mutex *sync.Mutex `yaml:"-" json:"-"`
+}
+
+// queuedCandidate is a candidate with the package that requires it.
+type queuedCandidate struct {
+	name, parent string
 }
 
 func NewSolver(cfg *config.AniseConfig, opts *SolverOpts) *Solver {
@@ -44,6 +63,7 @@ func NewSolver(cfg *config.AniseConfig, opts *SolverOpts) *Solver {
 		Database:      nil,
 		MapRepos:      nil,
 		candidatesMap: artifact.NewArtifactsMap(),
+		reasons:       []*SolverReason{},
 		mutex:         &sync.Mutex{},
 	}
 }
@@ -63,8 +83,18 @@ func (s *Solver) createThinPkgsPlist(p2i *artifact.ArtifactsPack, p2imap *artifa
 	// Build the package thin array
 	pthinarr := []*pkg.PackageThin{}
 
+	// Map of the packages of the list that provide a package.
+	providers := make(map[string][]*pkg.PackageThin, 0)
 	for _, a := range p2i.Artifacts {
-		pt := a.GetPackage().ToPackageThin()
+		p := packageOf(a)
+		for _, prov := range p.Provides {
+			providers[prov.PackageName()] = append(providers[prov.PackageName()],
+				&pkg.PackageThin{Category: p.Category, Name: p.Name, Version: p.Version})
+		}
+	}
+
+	for _, a := range p2i.Artifacts {
+		pt := packageOf(a).ToPackageThin()
 
 		requires := []*pkg.PackageThin{}
 		// Check if requires are installed and drop them from the list
@@ -73,6 +103,12 @@ func (s *Solver) createThinPkgsPlist(p2i *artifact.ArtifactsPack, p2imap *artifa
 			_, present := p2imap.Artifacts[r.PackageName()]
 			if present {
 				requires = append(requires, r)
+				continue
+			}
+			for _, prov := range providers[r.PackageName()] {
+				if !prov.AtomMatches(pt) {
+					requires = append(requires, prov)
+				}
 			}
 		}
 
@@ -86,17 +122,24 @@ func (s *Solver) createThinPkgsPlist(p2i *artifact.ArtifactsPack, p2imap *artifa
 
 func (s *Solver) recursiveCheckDeps(p *pkg.PackageThin,
 	stackRef *[]*pkg.PackageThin, queueRef *map[string]*pkg.PackageThin,
-	pinjectRef *map[string]bool) error {
+	pinjectRef, checkedRef *map[string]bool) error {
+
+	if (*checkedRef)[p.PackageName()] {
+		// POST: The requires of this package are been already
+		//       analyzed. Nothing to do.
+		return nil
+	}
 
 	Debug(fmt.Sprintf("[%s] with stack %s and requires %d", p, *stackRef, len(p.Requires)))
-	if pkg.PackageThinIsInList(p, stackRef) {
+	*stackRef = append(*stackRef, p)
+	nrequires := len(p.Requires)
+	// Drop only the requires of the packages under analysis.
+	p.BreakCyclesOnRequires(stackRef)
+	if len(p.Requires) != nrequires {
 		Warning(fmt.Sprintf(
 			":ambulance: Found deps cycle for package %s: %s. Trying to break it. Please, fix specs or open an issue!!!",
 			p.PackageName(), *stackRef))
-
-		p.BreakCyclesOnRequires(stackRef)
 	}
-	*stackRef = append(*stackRef, p)
 	queue := *queueRef
 	pinject := *pinjectRef
 
@@ -119,11 +162,14 @@ func (s *Solver) recursiveCheckDeps(p *pkg.PackageThin,
 			continue
 		}
 
-		err := s.recursiveCheckDeps(rq, stackRef, queueRef, pinjectRef)
+		err := s.recursiveCheckDeps(rq, stackRef, queueRef, pinjectRef, checkedRef)
 		if err != nil {
 			return err
 		}
 	}
+
+	*stackRef = (*stackRef)[:len(*stackRef)-1]
+	(*checkedRef)[p.PackageName()] = true
 
 	return nil
 
@@ -142,6 +188,7 @@ func (s *Solver) depCycleDetector(queueRef *map[string]*pkg.PackageThin, pinject
 	// Sort elements list
 	pkg.SortPackageThinList4Requires(&elems)
 
+	checked := make(map[string]bool, 0)
 	nelems := len(elems)
 	for idx, p := range elems {
 		stack := []*pkg.PackageThin{}
@@ -149,7 +196,7 @@ func (s *Solver) depCycleDetector(queueRef *map[string]*pkg.PackageThin, pinject
 			"[%d of %d] Checking %s with %d requires...", idx+1, nelems, p.HumanReadableString(),
 			len(p.Requires)))
 
-		err := s.recursiveCheckDeps(p, &stack, queueRef, pinjectRef)
+		err := s.recursiveCheckDeps(p, &stack, queueRef, pinjectRef, &checked)
 		if err != nil {
 			return err
 		}
@@ -223,14 +270,16 @@ func (s *Solver) sortPkgsThinArr(refarr *[]*pkg.PackageThin) error {
 				}
 
 				if allReqok {
-					ans = append(ans, pr)
-					pinject[pr.PackageName()] = true
 					pkgs2remove = append(pkgs2remove, k)
 				}
 
 			}
 
+			// The iteration order of the map is random.
+			sort.Strings(pkgs2remove)
 			for _, rm := range pkgs2remove {
+				ans = append(ans, queue[rm])
+				pinject[rm] = true
 				delete(queue, rm)
 			}
 		}
@@ -283,28 +332,25 @@ func (s *Solver) sortPkgsThinArr(refarr *[]*pkg.PackageThin) error {
 							Warning(fmt.Sprintf(
 								"Found dependency cycle between %s and %s. I break cycle. Check the repo.",
 								p.HumanReadableString(), r.HumanReadableString()))
-							allReqok = true
-						} else {
-							Debug(fmt.Sprintf("[%s] The dependency %s has deps: %s",
-								p.HumanReadableString(), r.HumanReadableString(), r.Requires))
-							allReqok = false
+							// The other requires must be always respected.
+							continue
 						}
+						allReqok = false
 						break
-					} else {
-						Debug(fmt.Sprintf("[%s] Dependency %s already injected.", p.HumanReadableString(),
-							r.PackageName()))
 					}
 				}
 
 				if allReqok {
-					ans = append(ans, p)
-					pinject[p.PackageName()] = true
 					pkgs2remove = append(pkgs2remove, k)
 				}
 
 			}
 
+			// The iteration order of the map is random.
+			sort.Strings(pkgs2remove)
 			for _, rm := range pkgs2remove {
+				ans = append(ans, queue[rm])
+				pinject[rm] = true
 				delete(queue, rm)
 			}
 
@@ -381,6 +427,12 @@ func (s *Solver) OrderOperations(p2i, p2u, p2r *artifact.ArtifactsPack) (*[]*Ope
 		// Sort packages to remove
 		p2rmap := p2r.ToMap()
 		pthinarr := s.createThinPkgsPlist(p2r, p2rmap)
+		err := s.sortPkgsThinArr(&pthinarr)
+		if err != nil {
+			return nil, err
+		}
+		// A package must be removed before its requires.
+		slices.Reverse(pthinarr)
 
 		if len(tmpOps) == 0 {
 			// POST: If there are packages to update/add it means
@@ -397,11 +449,10 @@ func (s *Solver) OrderOperations(p2i, p2u, p2r *artifact.ArtifactsPack) (*[]*Ope
 			// Check and Add all packages not available
 			// between new install/updates in the right order.
 			// The packages to remove are added at the head of the list.
-			for _, a := range p2r.Artifacts {
-				p := a.GetPackage()
+			for _, p := range pthinarr {
 				if _, present := mergedMap.Artifacts[p.PackageName()]; !present {
 					newRemoves = append(newRemoves,
-						NewOperation(RemovePackage, a),
+						NewOperation(RemovePackage, p2rmap.Artifacts[p.PackageName()][0]),
 					)
 				}
 			}
@@ -413,7 +464,6 @@ func (s *Solver) OrderOperations(p2i, p2u, p2r *artifact.ArtifactsPack) (*[]*Ope
 			// Add all packages available on mergedPack in the
 			// order of the previous sort.
 
-			idxOps := len(ans)
 			rmOps := len(ans)
 			tmpNOps := len(tmpOps)
 			for tidx := 0; tidx < tmpNOps; tidx++ {
@@ -422,62 +472,30 @@ func (s *Solver) OrderOperations(p2i, p2u, p2r *artifact.ArtifactsPack) (*[]*Ope
 				// Check if the operation has a remove operation
 				if pr, present := p2rmap.Artifacts[p.PackageName()]; present {
 
-					idxConflict := -1
-					for idx := idxOps - 1; idx > rmOps; idx-- {
-						pp := ans[idx].Artifact.GetPackage()
-						admit, err := pp.Admit(p)
+					// The package must be removed before the first package
+					// that is in conflict with the installed version.
+					idxConflict := len(ans)
+					for idx := rmOps; idx < len(ans); idx++ {
+						if ans[idx].Action == RemovePackage {
+							continue
+						}
+						pp := packageOf(ans[idx].Artifact)
+						admit, err := pp.Admit(packageOf(pr[0]))
 						if err != nil {
 							Warning(fmt.Sprintf("[%s] Error on check conflict with %s: %s",
 								p.PackageName(), pp.PackageName(), err.Error()))
-						} else {
-							if !admit {
-								Debug(fmt.Sprintf(
-									"[%s] Conflicts with %s (at pos %d).",
-									p.PackageName(), pp.HumanReadableString(), idx))
-								idxConflict = idx
-								// We consider the last conflicts the point
-								// where add the uninstall of the package before
-							}
+						} else if !admit {
+							Debug(fmt.Sprintf(
+								"[%s] Conflicts with %s (at pos %d).",
+								p.PackageName(), pp.HumanReadableString(), idx))
+							idxConflict = idx
+							break
 						}
 					}
 
-					if idxConflict == 0 {
-						ans = append([]*Operation{
-							NewOperation(RemovePackage, pr[0]),
-						}, ans...)
-						ans = append(ans, tmpOps[tidx])
-						idxOps++
-					} else if idxConflict < 0 {
-						ans = append(ans,
-							[]*Operation{
-								NewOperation(RemovePackage, pr[0]),
-								tmpOps[tidx],
-							}...)
-						idxOps++
-					} else {
-
-						// NOTE: Using slice and modify the linked array modify the slice too.
-						//       So, i using tmpAns and copy every operation with a for. maybe we could find
-						//       a better solution?
-						segment := ans[idxConflict:]
-
-						tmpAns := make([]*Operation, idxConflict)
-						for idx := 0; idx < idxConflict; idx++ {
-							tmpAns[idx] = ans[idx]
-						}
-						tmpAns = append(tmpAns, NewOperation(RemovePackage, pr[0]))
-
-						// I need to add 1 because this is a pointer to the
-						// existing array.
-						tmpAns = append(tmpAns, segment...)
-						tmpAns = append(tmpAns, tmpOps[tidx])
-						ans = tmpAns
-						idxOps++
-					}
-				} else {
-					ans = append(ans, tmpOps[tidx])
+					ans = slices.Insert(ans, idxConflict, NewOperation(RemovePackage, pr[0]))
 				}
-				idxOps++
+				ans = append(ans, tmpOps[tidx])
 			}
 
 		}
@@ -660,12 +678,12 @@ func (s *Solver) Install(pkgsref *[]*pkg.DefaultPackage) (*artifact.ArtifactsPac
 	for pname, _ := range s.availableArtsMap.Artifacts {
 		pList = append(pList, pname)
 	}
+	// The iteration order of the map is random.
+	sort.Strings(pList)
 
-	for _, pname := range pList {
-		err := s.resolvePackage(pname, []string{})
-		if !s.Opts.Force && err != nil {
-			return nil, nil, err
-		}
+	err = s.resolvePackages(&pList)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	// Check the requested packages provided by other packages
@@ -786,6 +804,102 @@ func (s *Solver) isRequiredByCandidates(pname string) bool {
 	return false
 }
 
+// resolvePackages resolves the packages in input. If the versions selected
+// aren't compatible it retries without the versions that block the resolution.
+func (s *Solver) resolvePackages(pList *[]string) error {
+	var ans error
+
+	maxAttempts := s.Config.GetSolverOptions().GetMaxAttempts()
+	queue := []map[string][]string{{}}
+	for attempt := 0; attempt < len(queue) && attempt < maxAttempts; attempt++ {
+		s.banned = queue[attempt]
+		s.blockers = []*pkg.PackageThin{}
+		s.dropCandidates(0, 0)
+
+		var err error
+		for _, pname := range *pList {
+			err = s.resolvePackage(pname, []string{})
+			if err != nil && !s.Opts.Force {
+				break
+			}
+			err = nil
+		}
+		if err == nil {
+			s.dropSelectedReasons()
+			return nil
+		}
+		if ans == nil {
+			ans = err
+		}
+
+		for _, b := range s.blockers {
+			next := maps.Clone(s.banned)
+			next[b.PackageName()] = append(slices.Clone(next[b.PackageName()]), b.Version)
+			sort.Strings(next[b.PackageName()])
+			if !slices.ContainsFunc(queue, func(e map[string][]string) bool {
+				return maps.EqualFunc(e, next, slices.Equal[[]string])
+			}) {
+				queue = append(queue, next)
+			}
+		}
+	}
+
+	if len(queue) > maxAttempts {
+		Warning(fmt.Sprintf(
+			"Stopped after %d attempts with other versions to try. Increase the option solver.max_attempts to continue the search.",
+			maxAttempts))
+	}
+
+	return ans
+}
+
+func (s *Solver) addCandidate(name, parent string, arts *[]*artifact.PackageArtifact) {
+	p := packageOf((*arts)[0])
+	for _, prov := range p.Provides {
+		s.providesMap.Add(prov.PackageName(), p)
+	}
+	s.candidatesMap.Artifacts[name] = *arts
+	s.candidatesQueue = append(s.candidatesQueue, queuedCandidate{name, parent})
+}
+
+// dropCandidates drops the last candidates and the last available packages
+// added, with the exclusion of the first ncandidates and navailables.
+func (s *Solver) dropCandidates(ncandidates, navailables int) {
+	for i := len(s.candidatesQueue) - 1; i >= ncandidates; i-- {
+		name := s.candidatesQueue[i].name
+		for _, prov := range packageOf(s.candidatesMap.Artifacts[name][0]).Provides {
+			// The providers are dropped in reverse order.
+			k := prov.PackageName()
+			s.providesMap.Packages[k] = s.providesMap.Packages[k][:len(s.providesMap.Packages[k])-1]
+		}
+		delete(s.candidatesMap.Artifacts, name)
+	}
+	s.candidatesQueue = s.candidatesQueue[:ncandidates]
+
+	for _, name := range s.availableQueue[navailables:] {
+		delete(s.availableArtsMap.Artifacts, name)
+	}
+	s.availableQueue = s.availableQueue[:navailables]
+}
+
+// addAvailable adds the dependency found on the repositories.
+func (s *Solver) addAvailable(art *artifact.PackageArtifact) {
+	name := packageOf(art).PackageName()
+	if !s.availableArtsMap.HasKey(name) {
+		s.availableQueue = append(s.availableQueue, name)
+	}
+	s.availableArtsMap.Add(art)
+}
+
+// packageOf returns the package of the artefact without cloning it.
+// It must be used only for reading.
+func packageOf(a *artifact.PackageArtifact) *pkg.DefaultPackage {
+	if a.Runtime != nil {
+		return a.Runtime
+	}
+	return a.GetPackage()
+}
+
 func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 	if helpers.ContainsElem(&stack, pkgstr) {
 		// POST: this dependency/package is already been elaborated.
@@ -796,6 +910,17 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 	if ok {
 		// POST: the package is already been elaborated
 		return nil
+	}
+
+	parent := ""
+	if len(stack) > 0 {
+		parent = stack[len(stack)-1]
+	}
+
+	if !s.availableArtsMap.HasKey(pkgstr) {
+		// POST: Another version of the parent could be usable.
+		s.addReason(ReasonNotFound, pkgstr, parent)
+		return fmt.Errorf("No valid version available for %s required by %s", pkgstr, parent)
 	}
 
 	// Sort all available versions of the selected package.
@@ -822,6 +947,10 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 			continue
 		}
 
+		if s.isBanned(pkgstr, art) {
+			continue
+		}
+
 		// Check if the selected package is in conflicts with
 		// existing tree.
 		if !s.Opts.IgnoreConflicts && s.artefactIsInConflict(art) {
@@ -836,7 +965,7 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 
 		// Validate the selected package with new packages
 		// in queue.
-		admit, err := s.artefactAdmitByQueue(art)
+		admit, err := s.artefactAdmitByQueue(art, 0)
 		if err != nil {
 			return err
 		}
@@ -846,12 +975,17 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 		}
 
 		var admittedDeps bool
+		ncandidates, navailables := len(s.candidatesQueue), len(s.availableQueue)
 		if s.Opts.NoDeps {
 			admittedDeps = true
 		} else {
 			ss := append(stack, art.GetPackage().PackageName())
 			// Check and in queue all package dependencies
 			admittedDeps, err = s.processArtefactDeps(art, ss)
+			if err == nil && admittedDeps && !s.Opts.Force {
+				// Validate the versions selected for the dependencies.
+				admittedDeps, err = s.artefactAdmitByQueue(art, ncandidates)
+			}
 			if err != nil {
 				return err
 			}
@@ -860,6 +994,7 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 		if !admittedDeps {
 			// POST: Not all packages dependencies are admit by
 			//       the current system.
+			s.dropCandidates(ncandidates, navailables)
 			Debug(fmt.Sprintf(
 				"For %s not found admitted dependencies.",
 				art.GetPackage().HumanReadableString()))
@@ -867,6 +1002,8 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 		}
 
 		foundMatched = true
+		// The first version of the list is the version used.
+		selectedArts = selectedArts[idx:]
 		break
 	}
 
@@ -883,7 +1020,6 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 		return errors.New(str)
 	}
 
-	firstValid := false
 	// Rebuild the list of available versions to exclude already banned version
 	validArts := []*artifact.PackageArtifact{}
 	for idx, _ := range selectedArts {
@@ -891,20 +1027,10 @@ func (s *Solver) resolvePackage(pkgstr string, stack []string) error {
 		if _, ok := bannedVersion[art.GetPackage().GetVersion()]; ok {
 			continue
 		}
-		// Add provides on map
-		if !firstValid {
-			p := art.GetPackage()
-			if len(p.Provides) > 0 {
-				for _, prov := range p.Provides {
-					s.providesMap.Add(prov.PackageName(), p)
-				}
-			}
-			firstValid = true
-		}
 		validArts = append(validArts, art)
 	}
 
-	s.candidatesMap.Artifacts[pkgstr] = validArts
+	s.addCandidate(pkgstr, parent, &validArts)
 
 	return nil
 }
@@ -928,6 +1054,8 @@ func (s *Solver) processArtefactDeps(art *artifact.PackageArtifact, stack []stri
 			} else if !admit {
 				// Check if the package is in the queue of the packages to upgrade.
 				if _, present := s.availableArtsMap.Artifacts[p.PackageName()]; !present {
+					s.addReason(ReasonInstalled, candidate.HumanReadableString(),
+						val[0].HumanReadableString())
 					return false, nil
 				}
 			} else {
@@ -964,8 +1092,8 @@ func (s *Solver) processArtefactDeps(art *artifact.PackageArtifact, stack []stri
 		// POST: the dependency is not installed. Check if already been elaborated
 		_, ok = s.candidatesMap.Artifacts[p.PackageName()]
 		if ok {
-			// TODO: check if the version is valid for the artefact.
-			// POST: dependency already added on queue and elaborated. Nothing to do.
+			// POST: dependency already added on queue and elaborated.
+			//       The version is validated at the end by resolvePackage.
 			continue
 		}
 
@@ -1047,7 +1175,7 @@ func (s *Solver) processArtefactDeps(art *artifact.PackageArtifact, stack []stri
 			// Convert the results in a map with all available versions of the
 			// selected packages.
 			for _, depArt := range *reposArtifacts {
-				s.availableArtsMap.Add(depArt)
+				s.addAvailable(depArt)
 			}
 
 		}
@@ -1069,27 +1197,129 @@ func (s *Solver) processArtefactDeps(art *artifact.PackageArtifact, stack []stri
 	return true, nil
 }
 
-func (s *Solver) artefactAdmitByQueue(art *artifact.PackageArtifact) (bool, error) {
+// artefactAdmitByQueue checks the artefact with the candidates in queue
+// starting from the position first.
+func (s *Solver) artefactAdmitByQueue(art *artifact.PackageArtifact, first int) (bool, error) {
+	p := packageOf(art)
+	ans := true
 
 	// Check if existing conflicts field are in
 	// conflicts with the selected artefact
-	if len(s.candidatesMap.Artifacts) > 0 {
-		for k, _ := range s.candidatesMap.Artifacts {
-			artInQueue := s.candidatesMap.Artifacts[k][0]
+	for _, c := range s.candidatesQueue[first:] {
+		queued := packageOf(s.candidatesMap.Artifacts[c.name][0])
 
-			admit, err := artInQueue.GetPackage().Admit(art.GetPackage())
-			if err != nil {
-				return admit, err
-			} else if !admit {
-				Debug(fmt.Sprintf("%s NOT admits %s...",
-					artInQueue.GetPackage().HumanReadableString(),
-					art.GetPackage().HumanReadableString()))
-				return admit, err
-			}
+		admit, err := s.compatible(queued, p)
+		if err != nil {
+			return false, err
+		} else if !admit {
+			s.addReason(ReasonNotCompatible, p.HumanReadableString(),
+				queued.HumanReadableString())
+			s.addBlockers(c, p)
+			ans = false
 		}
 	}
 
-	return true, nil
+	return ans, nil
+}
+
+// compatible checks the requires and the conflicts between a package
+// in queue and the package p in both directions.
+func (s *Solver) compatible(queued, p *pkg.DefaultPackage) (bool, error) {
+	admit, err := s.admits(queued, p, s.Opts.IgnoreConflicts)
+	if err != nil || !admit || s.Opts.Force || queued.AtomMatches(p) {
+		return admit, err
+	}
+	// The conflict is ignored if the package replaces the package in queue.
+	return s.admits(p, queued, s.Opts.IgnoreConflicts ||
+		p.GetProvidePackage(queued.PackageName()) != nil)
+}
+
+func (s *Solver) admits(p, to *pkg.DefaultPackage, ignoreConflicts bool) (bool, error) {
+	if s.Opts.NoDeps || ignoreConflicts {
+		filtered := &pkg.DefaultPackage{}
+		if !s.Opts.NoDeps {
+			filtered.PackageRequires = p.PackageRequires
+		}
+		if !ignoreConflicts {
+			filtered.PackageConflicts = p.PackageConflicts
+		}
+		p = filtered
+	}
+	return p.Admit(to)
+}
+
+// addBlockers registers the version of the candidate not compatible with the
+// package p and the versions of the packages that require the candidate, if
+// there are other versions that could change the selection.
+func (s *Solver) addBlockers(c queuedCandidate, p *pkg.DefaultPackage) {
+	var dep *pkg.DefaultPackage
+
+	// NOTE: The parent is always in queue after its dependencies.
+	for _, q := range s.candidatesQueue {
+		if q.name != c.name {
+			continue
+		}
+		selected := packageOf(s.candidatesMap.Artifacts[q.name][0])
+		for _, art := range s.availableArtsMap.Artifacts[q.name] {
+			other := packageOf(art)
+			if other.GetVersion() == selected.GetVersion() || s.isBanned(q.name, art) {
+				continue
+			}
+
+			useful := false
+			if dep == nil {
+				useful, _ = s.compatible(other, p)
+			} else {
+				// With the same selector the dependency doesn't change.
+				useful = requireOf(selected, dep) != requireOf(other, dep)
+			}
+			if useful {
+				s.blockers = append(s.blockers, selected.ToPackageThin())
+				break
+			}
+		}
+		dep = selected
+		c.name = q.parent
+	}
+}
+
+// requireOf returns the selectors used by the package p for the package dep.
+func requireOf(p, dep *pkg.DefaultPackage) string {
+	ans := ""
+	for _, r := range p.PackageRequires {
+		if r.AtomMatches(dep) || dep.GetProvidePackage(r.PackageName()) != nil {
+			ans += r.HumanReadableString() + " "
+		}
+	}
+	return ans
+}
+
+func (s *Solver) isBanned(name string, art *artifact.PackageArtifact) bool {
+	return slices.Contains(s.banned[name], packageOf(art).GetVersion())
+}
+
+// addReason registers why a version isn't usable.
+func (s *Solver) addReason(reason, name, by string) {
+	r := SolverReason{Package: name, Reason: reason, By: by}
+	if !slices.ContainsFunc(s.reasons, func(e *SolverReason) bool { return *e == r }) {
+		s.reasons = append(s.reasons, &r)
+	}
+}
+
+// dropSelectedReasons drops the reasons of the versions discarded by
+// an attempt but selected at the end.
+func (s *Solver) dropSelectedReasons() {
+	for _, c := range s.candidatesQueue {
+		name := packageOf(s.candidatesMap.Artifacts[c.name][0]).HumanReadableString()
+		s.reasons = slices.DeleteFunc(s.reasons, func(r *SolverReason) bool {
+			return r.Package == name
+		})
+	}
+}
+
+// GetReasons returns the versions discarded by the last elaboration.
+func (s *Solver) GetReasons() *[]*SolverReason {
+	return &s.reasons
 }
 
 func (s *Solver) artefactIsInConflict(art *artifact.PackageArtifact) bool {
@@ -1100,6 +1330,7 @@ func (s *Solver) artefactIsInConflict(art *artifact.PackageArtifact) bool {
 			// Check if propagate error
 			valid, _ := c.Admit(p)
 			if !valid {
+				s.addReason(ReasonInstalled, p.HumanReadableString(), c.HumanReadableString())
 				return true
 			}
 		}
@@ -1168,6 +1399,8 @@ func (s *Solver) artefactIsInConflict(art *artifact.PackageArtifact) bool {
 					}
 
 					if block {
+						s.addReason(ReasonInstalled, p.HumanReadableString(),
+							val[0].HumanReadableString())
 						return true
 					}
 				}
@@ -1185,6 +1418,12 @@ func (s *Solver) prepareConflictsAndSystemMap(systemPkgs *pkg.Packages, withReve
 	s.systemMap = pkg.NewPkgsMapList()
 	// Prepare the provides map of the installed packages.
 	s.providesMap = pkg.NewPkgsMapList()
+	// Reset the selection of a previous call.
+	s.candidatesMap = artifact.NewArtifactsMap()
+	s.candidatesQueue = nil
+	s.availableQueue = nil
+	s.banned = make(map[string][]string, 0)
+	s.reasons = []*SolverReason{}
 
 	if withReverseRequires {
 		s.requiresMap = pkg.NewPkgsMapList()

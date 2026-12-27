@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,6 +75,11 @@ func (s *Solver) Upgrade() (*artifact.ArtifactsPack, *artifact.ArtifactsPack, *a
 
 	// temporary convert the map to list for the sort.
 	artsSortList := s.availableArtsMap.ToList()
+	// The iteration order of the map is random.
+	sort.Slice(*artsSortList, func(i, j int) bool {
+		return packageOf((*artsSortList)[i]).HumanReadableString() <
+			packageOf((*artsSortList)[j]).HumanReadableString()
+	})
 
 	// Sort packages for requires and repos
 	wagon.SortArtifactList4RequiresAndRepos(
@@ -104,12 +111,23 @@ func (s *Solver) Upgrade() (*artifact.ArtifactsPack, *artifact.ArtifactsPack, *a
 	mapArt = nil
 	artsSortList = nil
 
-	for _, pname := range pList {
-		err := s.checkCandidate2Upgrade(pname, []string{})
+	for retry := true; retry; {
+		s.dropCandidates(0, 0)
+		for _, pname := range pList {
+			err := s.checkCandidate2Upgrade(pname, []string{})
+			if err != nil {
+				return nil, nil, nil, err
+			}
+		}
+		// Retry without the versions that aren't compatible with
+		// the packages that remain installed.
+		retry, err = s.banInvalidUpgrades()
 		if err != nil {
 			return nil, nil, nil, err
 		}
 	}
+
+	s.dropSelectedReasons()
 
 	// Cleanup memory
 	s.MapRepos = nil
@@ -152,7 +170,8 @@ func (s *Solver) Upgrade() (*artifact.ArtifactsPack, *artifact.ArtifactsPack, *a
 		}
 	} else {
 
-		for pname, _ := range s.candidatesMap.Artifacts {
+		for _, c := range s.candidatesQueue {
+			pname := c.name
 			plist, _ := s.candidatesMap.Artifacts[pname]
 			acandidate := plist[0]
 
@@ -327,6 +346,10 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 			continue
 		}
 
+		if s.isBanned(pkgstr, art) {
+			continue
+		}
+
 		val, err := gpS.GreaterThan(gpI)
 		if err != nil {
 			return err
@@ -356,6 +379,9 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 							newUserVersionAdmit := false
 							// TODO: Handle provides
 							for _, uv := range newUserVersions {
+								if s.isBanned(user.PackageName(), uv) {
+									continue
+								}
 								a, err := uv.GetPackage().Admit(candidate)
 								if err != nil {
 									return err
@@ -367,11 +393,15 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 
 							if !newUserVersionAdmit {
 								usersAdmitNew = false
+								s.addReason(ReasonInstalled, art.GetPackage().HumanReadableString(),
+									user.HumanReadableString())
 								break
 							}
 
 						} else {
 							usersAdmitNew = false
+							s.addReason(ReasonInstalled, art.GetPackage().HumanReadableString(),
+								user.HumanReadableString())
 							break
 						}
 					}
@@ -398,7 +428,7 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 
 			// Validate the selected package with new packages
 			// in queue.
-			admit, err := s.artefactAdmitByQueue(art)
+			admit, err := s.artefactAdmitByQueue(art, 0)
 			if err != nil {
 				return err
 			}
@@ -475,7 +505,7 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 
 			// Validate the selected package with new packages
 			// in queue.
-			admit, err := s.artefactAdmitByQueue(art)
+			admit, err := s.artefactAdmitByQueue(art, 0)
 			if err != nil {
 				return err
 			}
@@ -512,17 +542,86 @@ func (s *Solver) checkCandidate2Upgrade(pkgstr string, stack []string) error {
 	} // end for selectedArts
 
 	if selectedArt != nil {
-		p := selectedArt.GetPackage()
-		for _, prov := range p.GetProvides() {
-			s.providesMap.Add(prov.PackageName(), p)
-		}
-		s.candidatesMap.Artifacts[pkgstr] = []*artifact.PackageArtifact{selectedArt}
+		s.addCandidate(pkgstr, "", &[]*artifact.PackageArtifact{selectedArt})
 	}
 
 	return nil
 }
 
+// banInvalidUpgrades excludes the selected versions that break the requires of
+// a package that remains installed or that require a new version of an installed
+// package not selected. It returns true if there are new versions excluded.
+func (s *Solver) banInvalidUpgrades() (bool, error) {
+	retry := false
+	if s.Opts.NoDeps || s.Opts.Force {
+		return false, nil
+	}
+
+	for _, c := range s.candidatesQueue {
+		p := packageOf(s.candidatesMap.Artifacts[c.name][0])
+		valid := true
+
+		for _, user := range s.requiresMap.Packages[c.name] {
+			installed, ok := s.systemMap.Packages[c.name]
+			if !ok || s.candidatesMap.HasKey(user.PackageName()) {
+				continue
+			}
+			admit, err := s.admits(user, p, true)
+			if err != nil {
+				return false, err
+			}
+			if !admit {
+				// Ignore the requires already broken.
+				broken, _ := s.admits(user, installed[0], true)
+				if broken {
+					valid = false
+					s.addReason(ReasonInstalled, p.HumanReadableString(), user.HumanReadableString())
+				}
+			}
+		}
+
+		for _, r := range p.PackageRequires {
+			installed, ok := s.systemMap.Packages[r.PackageName()]
+			if !ok || s.candidatesMap.HasKey(r.PackageName()) {
+				continue
+			}
+			admit, err := s.admits(p, installed[0], true)
+			if err != nil {
+				return false, err
+			}
+			if !admit {
+				valid = false
+				s.addReason(ReasonInstalled, p.HumanReadableString(), installed[0].HumanReadableString())
+			}
+		}
+
+		if !valid {
+			Debug(fmt.Sprintf("Excluding %s from the upgrade.", p.HumanReadableString()))
+			s.banned[c.name] = append(s.banned[c.name], p.GetVersion())
+			retry = true
+		}
+	}
+
+	return retry, nil
+}
+
+// processArtefactDeps4Upgrade selects the dependencies of the artefact and
+// validates the versions selected. It drops them if they aren't admitted.
 func (s *Solver) processArtefactDeps4Upgrade(art *artifact.PackageArtifact, stack []string) (bool, error) {
+	ncandidates, navailables := len(s.candidatesQueue), len(s.availableQueue)
+
+	admit, err := s.selectArtefactDeps4Upgrade(art, stack)
+	if err == nil && admit && !s.Opts.Force {
+		admit, err = s.artefactAdmitByQueue(art, 0)
+	}
+	if err == nil && !admit {
+		s.dropCandidates(ncandidates, navailables)
+	}
+
+	return admit, err
+}
+
+func (s *Solver) selectArtefactDeps4Upgrade(art *artifact.PackageArtifact, stack []string) (bool, error) {
 	candidate := art.GetPackage()
 
 	if len(candidate.PackageRequires) == 0 {
@@ -550,7 +649,13 @@ func (s *Solver) processArtefactDeps4Upgrade(art *artifact.PackageArtifact, stac
 				if ok {
 					admit = false
 					for _, dv := range newDepsVersions {
+						if s.isBanned(p.PackageName(), dv) {
+							continue
+						}
 						a, _ := dv.GetPackage().Admit(candidate)
+						if a {
+							a, _ = candidate.Admit(dv.GetPackage())
+						}
 						if a {
 							admit = true
 							break
@@ -559,6 +664,8 @@ func (s *Solver) processArtefactDeps4Upgrade(art *artifact.PackageArtifact, stac
 				}
 
 				if !admit {
+					s.addReason(ReasonInstalled, candidate.HumanReadableString(),
+						val[0].HumanReadableString())
 					return false, nil
 				}
 			}
@@ -597,8 +704,8 @@ func (s *Solver) processArtefactDeps4Upgrade(art *artifact.PackageArtifact, stac
 		// or is in the list of the packages to upgrade
 		_, ok = s.candidatesMap.Artifacts[p.PackageName()]
 		if ok {
-			// TODO: check if the version is valid for the artefact.
-			// POST: dependency already added on queue and elaborated. Nothing to do.
+			// POST: dependency already added on queue and elaborated.
+			//       The version is validated by processArtefactDeps4Upgrade.
 			continue
 		}
 
@@ -645,7 +752,7 @@ func (s *Solver) processArtefactDeps4Upgrade(art *artifact.PackageArtifact, stac
 				provStr = depArt.GetPackage().PackageName()
 			}
 
-			s.availableArtsMap.Add(depArt)
+			s.addAvailable(depArt)
 		}
 
 		if provStr != "" {
@@ -654,6 +761,11 @@ func (s *Solver) processArtefactDeps4Upgrade(art *artifact.PackageArtifact, stac
 			err = s.resolvePackage(p.PackageName(), stack)
 		}
 		if err != nil {
+			if strings.HasPrefix(err.Error(), "No valid") {
+				Debug(fmt.Sprintf("[%s] Version not usable for the upgrade: %s",
+					candidate.HumanReadableString(), err.Error()))
+				return false, nil
+			}
 			return false, err
 		}
 

@@ -316,11 +316,9 @@ func (s *BuildSolver) resolvePackage(ptask *PackageTask, stack []string) (*artif
 	ptask.Artifact.ToGenerate = true
 
 	// Stage2: resolve recursively candidates using availables artifacts
-	if len(ptask.availablesDepsMap.Artifacts) > 0 {
-		err := s.prepareCandidates(ptask)
-		if err != nil {
-			return ans, err
-		}
+	err = s.prepareCandidates(ptask)
+	if err != nil {
+		return ans, err
 	}
 
 	// Setup selected dependencies on final Artifact object.

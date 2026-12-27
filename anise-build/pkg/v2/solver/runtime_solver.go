@@ -230,7 +230,7 @@ func (s *RuntimeSolver) resolvePackage(ptask *PackageTask, stack []string) (*art
 	ptask.Artifact.Runtime = runtimePackage
 
 	// Stage2: resolve recursively candidates using availables artifacts
-	if len(ptask.availablesDepsMap.Artifacts) > 0 {
+	if !s.Opts.NoDeps {
 		err := s.prepareCandidates(ptask)
 		if err != nil {
 			return ans, err

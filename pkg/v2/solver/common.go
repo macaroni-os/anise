@@ -5,6 +5,7 @@ See AUTHORS and LICENSE for the license details and contributors.
 package solver
 
 import (
+	"fmt"
 	"sort"
 
 	"github.com/macaroni-os/anise/pkg/config"
@@ -20,6 +21,33 @@ const (
 	RemovePackage    = "D"
 	DowngradePackage = "u"
 )
+
+const (
+	// The dependency isn't available on the repositories.
+	ReasonNotFound = "not-found"
+	// The version isn't compatible with a package selected.
+	ReasonNotCompatible = "not-compatible"
+	// The version isn't compatible with a package installed.
+	ReasonInstalled = "installed"
+)
+
+// SolverReason describes a version discarded by the solver.
+type SolverReason struct {
+	Package string `yaml:"package" json:"package"`
+	Reason  string `yaml:"reason" json:"reason"`
+	By      string `yaml:"by,omitempty" json:"by,omitempty"`
+}
+
+func (r *SolverReason) String() string {
+	switch r.Reason {
+	case ReasonNotFound:
+		return fmt.Sprintf("%s required by %s not found", r.Package, r.By)
+	case ReasonInstalled:
+		return fmt.Sprintf("%s is not compatible with %s installed", r.Package, r.By)
+	default:
+		return fmt.Sprintf("%s is not compatible with %s", r.Package, r.By)
+	}
+}
 
 type SolverOpts struct {
 	IgnoreConflicts bool
@@ -54,6 +82,7 @@ type PackageSolver interface {
 	SetDatabase(pkg.PackageDatabase)
 	OrderOperations(p2i, p2u, p2r *artifact.ArtifactsPack) (*[]*Operation, error)
 	Orphans() (*[]*pkg.DefaultPackage, error)
+	GetReasons() *[]*SolverReason
 }
 
 func NewOperation(action string, art *artifact.PackageArtifact) *Operation {
