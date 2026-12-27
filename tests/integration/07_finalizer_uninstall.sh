@@ -53,6 +53,8 @@ system:
   database_path: "/var/cache/anise"
   database_engine: "boltdb"
 config_from_host: true
+box:
+  backend: native
 repos_confdir:
   - "$tmpdir/etc/anise/repos.conf.d"
 config_protect_confdir:

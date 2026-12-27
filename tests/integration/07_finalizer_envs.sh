@@ -23,6 +23,8 @@ general:
   database_path: "/"
   database_engine: "boltdb"
 config_from_host: true
+box:
+  backend: native
 finalizer_envs:
   BUILD_ISO: "1"
 repos_confdir:
@@ -65,6 +67,8 @@ system:
   database_path: "/"
   database_engine: "boltdb"
 config_from_host: true
+box:
+  backend: native
 finalizer_envs:
   - key: "BUILD_ISO"
     value: "1"

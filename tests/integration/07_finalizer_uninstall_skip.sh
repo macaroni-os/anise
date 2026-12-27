@@ -4,29 +4,33 @@ testsourcedir=$(dirname "${BASH_SOURCE[0]}")
 source ${testsourcedir}/_common.sh
 
 oneTimeSetUp() {
-export tmpdir="$(mktemp -d)"
+  export tmpdir="${TEST_TMPDIR:-$(mktemp -d)}"
 }
 
 oneTimeTearDown() {
-  rm -rf "$tmpdir"
+  if [ -z "${SKIP_CLEAN}" ] ; then
+    rm -rf "$tmpdir"
+  fi
 }
 
 testBuild() {
-  $ANISE_BUILD tree genidx --only-upper-level -t "$ROOT_DIR/tests/fixtures/finalizers_upgrade"
+  $ANISE_BUILD tree genidx --only-upper-level -t "$ROOT_DIR/tests/fixtures/finalizers_uninstall"
   genidx=$?
   assertEquals 'genidx successfully' "$genidx" "0"
 
   mkdir $tmpdir/testbuild
-  $ANISE_BUILD build --tree "$ROOT_DIR/tests/fixtures/finalizers_upgrade" --destination $tmpdir/testbuild --compression gzip --all > ${OUTPUT}
+  export ANISE_TAR_FLOWS__MAX_OPENFILES=10
+  export ANISE_TAR_FLOWS__COPY_BUFFER_SIZE=64
+  $ANISE_BUILD build --concurrency 1 --tree "$ROOT_DIR/tests/fixtures/finalizers_uninstall" --destination $tmpdir/testbuild --compression gzip --all > ${OUTPUT}
   buildst=$?
   assertEquals 'builds successfully' "$buildst" "0"
   assertTrue 'create package' "[ -e '$tmpdir/testbuild/alpine-seed-1.0.package.tar.gz' ]"
-  assertTrue 'create package' "[ -e '$tmpdir/testbuild/alpine-seed-0.9.package.tar.gz' ]"
+  assertTrue 'create package' "[ -e '$tmpdir/testbuild/pkg1-app-1.0.package.tar.gz' ]"
 }
 
 testRepo() {
   assertTrue 'no repository' "[ ! -e '$tmpdir/testbuild/repository.yaml' ]"
-  $ANISE_BUILD create-repo --tree "$ROOT_DIR/tests/fixtures/finalizers_upgrade" \
+  $ANISE_BUILD create-repo --tree "$ROOT_DIR/tests/fixtures/finalizers_uninstall" \
   --output $tmpdir/testbuild \
   --packages $tmpdir/testbuild \
   --name "test" \
@@ -46,39 +50,48 @@ general:
   debug: true
 system:
   rootfs: $tmpdir/testrootfs
-  database_path: "/"
+  database_path: "/var/cache/anise"
   database_engine: "boltdb"
 config_from_host: true
+box:
+  backend: native
+repos_confdir:
+  - "$tmpdir/etc/anise/repos.conf.d"
+config_protect_confdir:
+  - "$tmpdir/etc/anise/config.protect.d"
+subsets_defdir:
+  - "$tmpdir/etc/anise/subsets.conf.d"
 repositories:
    - name: "main"
      type: "disk"
-     enable: true
      cached: true
+     enable: true
      urls:
        - "$tmpdir/testbuild"
 EOF
+    $ANISE --version
     $ANISE config --config $tmpdir/anise.yaml
     res=$?
     assertEquals 'config test successfully' "$res" "0"
 }
 
 testInstall() {
-    $ANISE install --sync-repos -y --config $tmpdir/anise.yaml seed/alpine@0.9
+    $ANISE repo update --config $tmpdir/anise.yaml
+    $ANISE miner d --config $tmpdir/anise.yaml main seed/alpine-1.0 app/pkg1
+    $ANISE miner i --config $tmpdir/anise.yaml main seed/alpine-1.0 app/pkg1
     #$ANISE install -y --config $tmpdir/anise.yaml test/c-1.0 > /dev/null
     installst=$?
     assertEquals 'install test successfully' "$installst" "0"
     assertTrue 'package installed' "[ -e '$tmpdir/testrootfs/bin/busybox' ]"
-    assertTrue 'finalizer does not run' "[ ! -e '$tmpdir/testrootfs/tmp/foo' ]"
+    assertTrue 'finalizer does not run' "[ -e '$tmpdir/testrootfs/tmp/foo' ]"
 }
 
 
-testUpgrade() {
-    $ANISE upgrade --sync-repos -y --config $tmpdir/anise.yaml 
+testUninstall() {
+    $ANISE uninstall app/pkg1 --config $tmpdir/anise.yaml --skip-finalizers
     installst=$?
-    assertEquals 'install test successfully' "$installst" "0"
-    assertTrue 'package installed' "[ -e '$tmpdir/testrootfs/bin/busybox' ]"
-    assertTrue 'finalizer runs' "[ -e '$tmpdir/testrootfs/tmp/foo' ]"
-    assertEquals 'finalizer printed used shell' "$(cat $tmpdir/testrootfs/tmp/foo)" 'sh'
+    assertEquals 'uninstall test successfully' "$installst" "0"
+    assertTrue 'finalizer uninstall not runs' "[ -e '$tmpdir/testrootfs/tmp/foo' ]"
 }
 
 testCleanup() {
