@@ -57,6 +57,10 @@ type PackageArtifact struct {
 	BuildImageHash string `json:"hash_buildimage,omitempty" yaml:"hash_buildimage,omitempty"`
 	FinalImageHash string `json:"hash_finalimage,omitempty" yaml:"hash_finalimage,omitempty"`
 
+	// Checksums of the file with the extra metadata. Not available in the
+	// packages built with the previous versions.
+	ExtraMetadataChecksums Checksums `json:"extra_metadata_checksums,omitempty" yaml:"extra_metadata_checksums,omitempty"`
+
 	ToGenerate bool           `json:"-" yaml:"-"`
 	Metadata   *ExtraMetadata `json:"-" yaml:"-"`
 
@@ -325,8 +329,15 @@ func (a *PackageArtifact) GetVersion() string {
 	return ans
 }
 
+// GetExtraMetadataFileName returns the name of the file with the extra metadata.
+func (p *PackageArtifact) GetExtraMetadataFileName() string {
+	return p.GetPackage().GetFingerPrint() + ExtraMetadataSuffix + ".zstd"
+}
+
+// WriteExtraMetadata writes the file with the extra metadata and sets its
+// checksums. It must be called before WriteYaml to have them in the metadata.
 func (p *PackageArtifact) WriteExtraMetadata(builddir string) error {
-	emfile := filepath.Join(builddir, p.GetPackage().GetFingerPrint()+ExtraMetadataSuffix+".zstd")
+	emfile := filepath.Join(builddir, p.GetExtraMetadataFileName())
 
 	if p.Metadata == nil {
 		return fmt.Errorf("ExtraMetadata not present")
@@ -345,7 +356,13 @@ func (p *PackageArtifact) WriteExtraMetadata(builddir string) error {
 	}
 	defer dst.Close()
 
-	enc, err := zstd.NewWriter(dst)
+	// The checksums are calculated during the write of the file.
+	hashes, err := tarf_tools.NewFileHashesWriterWithHashes(hashNames(DefaultHashes))
+	if err != nil {
+		return err
+	}
+
+	enc, err := zstd.NewWriter(io.MultiWriter(dst, hashes))
 	if err != nil {
 		return err
 	}
@@ -358,6 +375,12 @@ func (p *PackageArtifact) WriteExtraMetadata(builddir string) error {
 	if err := enc.Close(); err != nil {
 		return err
 	}
+	if err := dst.Close(); err != nil {
+		return err
+	}
+
+	p.ExtraMetadataChecksums = hashes.Checksums()
+
 	return nil
 }
 

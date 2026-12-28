@@ -28,6 +28,14 @@ var DefaultHashes = []HashImplementation{SHA256, SHA512, BLAKE2B}
 
 type Checksums map[string]string
 
+func hashNames(algos []HashImplementation) []string {
+	ans := []string{}
+	for _, t := range algos {
+		ans = append(ans, string(t))
+	}
+	return ans
+}
+
 // IsVerificationHash returns true if the algorithm could be used
 // to verify an artifact. The md5 is ignored because it's weak.
 func IsVerificationHash(t HashImplementation) bool {
@@ -47,12 +55,7 @@ func (c *Checksums) Generate(a *PackageArtifact) error {
 // GenerateFile generates the checksums of the selected
 // algorithms reading the file only one time.
 func (c *Checksums) GenerateFile(file string, algos []HashImplementation) error {
-	hashes := []string{}
-	for _, t := range algos {
-		hashes = append(hashes, string(t))
-	}
-
-	reader, err := fileHelper.GetFileHashesWithAlgos(file, hashes)
+	reader, err := fileHelper.GetFileHashesWithAlgos(file, hashNames(algos))
 	if err != nil {
 		return err
 	}

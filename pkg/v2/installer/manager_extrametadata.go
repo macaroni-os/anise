@@ -185,6 +185,8 @@ func (m *ArtifactsManager) integrityCheckPackages(opts *CheckOpts,
 					})
 				continue
 			}
+			Error(err)
+			continue
 		}
 
 		err = m.PackageLoadExtraMetadata(
@@ -349,15 +351,76 @@ func (m *ArtifactsManager) checkPackageFiles(
 	return ans, nil
 }
 
+// getExtraMetadataChecksums returns the checksums of the extra metadata
+// available in the repository. They aren't defined if the package is been built
+// with an old version or if it's no more available in the repository.
+func (m *ArtifactsManager) getExtraMetadataChecksums(
+	p *artifact.PackageArtifact, w *wagon.WagonRepository) (artifact.Checksums, error) {
+
+	if len(p.ExtraMetadataChecksums) > 0 {
+		return p.ExtraMetadataChecksums, nil
+	}
+
+	pack := p.GetPackage()
+	arts, err := w.SearchArtifacts(&wagon.StonesSearchOpts{
+		Packages:     pkg.DefaultPackages{pack},
+		Hidden:       true,
+		IgnoreMasks:  true,
+		OnlyPackages: true,
+	}, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, a := range *arts {
+		if a.GetPackage().PackageName() == pack.PackageName() &&
+			a.GetPackage().GetVersion() == pack.GetVersion() {
+			return a.ExtraMetadataChecksums, nil
+		}
+	}
+	return nil, nil
+}
+
+// verifyExtraMetadata checks the file with the extra metadata. Without
+// checksums it prints only a warning.
+func verifyExtraMetadata(p *artifact.PackageArtifact, file string,
+	checksums artifact.Checksums) error {
+
+	algos := checksums.VerificationHashes()
+	if len(algos) == 0 {
+		Warning(fmt.Sprintf(
+			"%s: extra metadata without checksum. The integrity of the file isn't verified.",
+			p.GetPackage().HumanReadableString()))
+		return nil
+	}
+
+	sums := artifact.Checksums{}
+	err := sums.GenerateFile(file, algos)
+	if err == nil {
+		err = sums.Compare(checksums)
+	}
+	if err != nil {
+		return fmt.Errorf("file integrity check failure for %s: %w",
+			p.GetExtraMetadataFileName(), err)
+	}
+	return nil
+}
+
+// DownloadPackageExtraMetadata downloads the extra metadata of the package. The
+// local file is used only if it has the checksums available in the repository.
 func (m *ArtifactsManager) DownloadPackageExtraMetadata(
 	p *artifact.PackageArtifact, w *wagon.WagonRepository, force bool) error {
 
 	repobasedir := m.Config.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
 	extrafs := filepath.Join(repobasedir, "extras")
 
-	extrametaFile := p.GetPackage().GetFingerPrint() +
-		artifact.ExtraMetadataSuffix + ".zstd"
+	extrametaFile := p.GetExtraMetadataFileName()
 	repoExtrametaFile := filepath.Join(extrafs, extrametaFile)
+
+	checksums, err := m.getExtraMetadataChecksums(p, w)
+	if err != nil {
+		return err
+	}
 
 	if fileHelper.Exists(repoExtrametaFile) {
 		if force {
@@ -366,7 +429,12 @@ func (m *ArtifactsManager) DownloadPackageExtraMetadata(
 				return fmt.Errorf("error on clean file %s", extrametaFile)
 			}
 		} else {
-			return nil
+			err = verifyExtraMetadata(p, repoExtrametaFile, checksums)
+			if err == nil {
+				return nil
+			}
+			// POST: the package is been rebuilt or the file is altered.
+			Warning(err.Error() + ". Downloading it again.")
 		}
 	}
 
@@ -375,7 +443,13 @@ func (m *ArtifactsManager) DownloadPackageExtraMetadata(
 		return fmt.Errorf("no client could be generated from repository %s", w.Identity.Name)
 	}
 
-	file, err := c.DownloadFile(extrametaFile)
+	file, err := wagon.DownloadFile(c, extrametaFile, checksums)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file)
+
+	err = verifyExtraMetadata(p, file, checksums)
 	if err != nil {
 		return err
 	}
@@ -394,8 +468,7 @@ func (m *ArtifactsManager) PackageLoadExtraMetadata(
 	repobasedir := m.Config.GetSystem().GetRepoDatabaseDirPath(w.Identity.Name)
 	extrafs := filepath.Join(repobasedir, "extras")
 
-	extrametaFile := p.GetPackage().GetFingerPrint() +
-		artifact.ExtraMetadataSuffix + ".zstd"
+	extrametaFile := p.GetExtraMetadataFileName()
 	repoExtrametaFile := filepath.Join(extrafs, extrametaFile)
 
 	if !fileHelper.Exists(repoExtrametaFile) {
