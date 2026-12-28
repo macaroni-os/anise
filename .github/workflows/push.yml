@@ -68,7 +68,7 @@ jobs:
 
       - name: Tests with Buildah backend
         run: |
-          for t in 01_simple 16_caps 16_perms 26_owners 31_join 46_box_buildah 47_build_buildah ; do
+          for t in 01_simple 01_simple_http 16_caps 16_perms 26_owners 31_join 46_box_buildah 47_build_buildah ; do
             sudo -E env "PATH=$PATH" \
               env "ANISE_BACKEND=buildah" \
               env "SINGLE_TEST=$t.sh" \
