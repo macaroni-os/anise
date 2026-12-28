@@ -1,0 +1,115 @@
+# ---------------------------------------------
+# Configuration of anise-repeater:
+#
+#   $ anise-repeater serve --config /etc/anise/repeater.yaml
+# ---------------------------------------------
+
+# Address of the server.
+listen: ":8443"
+
+# Directory of the cache. Every repository has its directory:
+#   repositories/<name>/<hash of the url>/
+cache_dir: "/var/cache/anise-repeater"
+
+# active:  the files not available in the cache are retrieved from the
+#          upstreams and sent to the client during the download. They could be
+#          loaded before with anise-repeaters-loader.
+# passive: only the files loaded with anise-repeaters-loader are supplied. For
+#          the other files the client receives an error and uses the urls of
+#          the repository.
+mode: "active"
+
+# Repositories not defined in this file:
+#   false: the requests are refused. (default)
+#   true:  it's used the url received from the client (X-Anise-Upstream). Permit
+#          the access only to your clients with auth.tokens, acl or
+#          tls.client_ca: they could retrieve files from every url reachable by
+#          the repeater.
+use_client_upstream: false
+
+# Certificate of the repeater. It's possible to create a self-signed
+# certificate and its fingerprint for the clients with:
+#
+#   $ anise-repeater gencert --host repeater.mydomain.local \
+#       --cert /etc/anise/repeater.crt --key /etc/anise/repeater.key
+tls:
+  cert: "/etc/anise/repeater.crt"
+  key: "/etc/anise/repeater.key"
+#  Accept only the clients with a certificate signed by this CA.
+#  client_ca: "/etc/anise/clients-ca.crt"
+#  Use http. The clients can't identify the repeater.
+#  disable: true
+
+# Bearer tokens. They identify who sends the request to the repeater and are
+# different from the credentials of the upstreams (repositories[].auth).
+# auth:
+#   Tokens to retrieve the files. If empty all the clients could do it.
+#   tokens:
+#     - "mytoken"
+#   Tokens to load the packages with anise-repeaters-loader and to retrieve
+#   the files. If empty the load requires the same tokens of the clients.
+#   loader_tokens:
+#     - "myloadertoken"
+#   Tokens to clean the cache. If empty the operations are disabled.
+#   admin_tokens:
+#     - "myadmintoken"
+
+# Networks permitted. It's used the first rule that matches, if no rule
+# matches the request is refused. Without rules all is permitted. It's checked
+# the IP of the connection: behind a proxy it's the IP of the proxy.
+# acl:
+#   - action: "deny"
+#     networks: ["192.168.1.13"]
+#   - action: "allow"
+#     networks: ["192.168.1.0/24", "fd00::/8"]
+#     Operations of the rule: download, prefetch, admin. If empty all.
+#     operations: ["download"]
+#   - action: "allow"
+#     networks: ["192.168.1.5"]
+
+# Options of the requests to the upstreams.
+# client:
+#   Max seconds of a download.
+#   timeout: 3600
+#   Max seconds without data received.
+#   idle_timeout: 60
+#   retries: 2
+
+# Default TTL of the packages (with their extra metadata) and of the other files
+# (trees, repository.yaml).
+# With 0 the files never expire: useful with the mode passive, where the expired
+# files must be loaded again. With the mode active an expired file is requested
+# again to the upstream. If it isn't possible to refresh it, the expired file is
+# supplied only if it has the checksum requested by the client.
+ttl: "168h"
+metadata_ttl: "5m"
+# Interval between the removals of the expired files.
+gc_interval: "1h"
+
+# Upstreams permitted. Without use_client_upstream the requests for other
+# upstreams are refused, also if received through a redirect. The host could contain
+# wildcards. It's used the first repository that matches. Without the name
+# the repository is identified only by the url.
+repositories:
+  - name: "macaroni-*"
+    upstreams:
+      - "https://cdn.mydomain.org/macaroni"
+    ttl: "720h"
+
+  - name: "mydevel"
+    upstreams:
+      - "https://*.devel.mydomain.org/"
+    ttl: "1h"
+    metadata_ttl: "1m"
+#   Url used instead of the upstream. The path after the upstream is maintained:
+#   https://a.devel.mydomain.org/repo1 -> https://mirror.mydomain.local/devel/repo1
+#   target: "https://mirror.mydomain.local/devel"
+#   Networks permitted for the repository, checked after the global acl.
+#   acl:
+#     - action: "allow"
+#       networks: ["192.168.1.0/24"]
+#   Credentials used by the repeater. The clients never send their credentials.
+#   auth:
+#     token: "mytoken"
+#   Encode the + of the file names.
+#   encode_url: true

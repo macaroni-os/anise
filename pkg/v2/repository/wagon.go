@@ -44,6 +44,21 @@ type Client interface {
 	DownloadFile(string) (string, error)
 }
 
+// checksumsClient is implemented by the clients that use the
+// checksums of the file to choose the server.
+type checksumsClient interface {
+	DownloadFileWithChecksums(string, artifact.Checksums) (string, error)
+}
+
+// DownloadFile downloads the file with the client. The checksums must be
+// verified by the caller.
+func DownloadFile(c Client, name string, checksums artifact.Checksums) (string, error) {
+	if cc, ok := c.(checksumsClient); ok {
+		return cc.DownloadFileWithChecksums(name, checksums)
+	}
+	return c.DownloadFile(name)
+}
+
 type WagonRepository struct {
 	Config   *config.AniseConfig
 	Identity *WagonIdentity

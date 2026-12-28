@@ -151,7 +151,7 @@ func (w *WagonIdentity) DownloadDocument(c Client, key string) (*artifact.Packag
 		return nil, errors.New(fmt.Sprintf("key %s not present in the repository", key))
 	}
 
-	downloadedFile, err := c.DownloadFile(docFile.GetFileName())
+	downloadedFile, err := DownloadFile(c, docFile.GetFileName(), docFile.GetChecksums())
 	if err != nil {
 		return nil, errors.Wrap(err, "While downloading "+docFile.GetFileName())
 	}

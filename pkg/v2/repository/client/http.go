@@ -200,6 +200,24 @@ func Round(input float64) float64 {
 	return math.Floor(input + 0.5)
 }
 
+// downloadFromUrls downloads the file from the urls of the repository.
+func (c *HttpClient) downloadFromUrls(name, file string,
+	opts *specs.DownloadOpts) (*specs.RestArtefact, error) {
+
+	rg, service, err := c.newRestGuard()
+	if err != nil {
+		return nil, err
+	}
+
+	t, err := c.prepareTicket(rg, service, name)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Rip()
+
+	return rg.DoDownloadWithOpts(t, file, opts)
+}
+
 func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) error {
 	artifactName := path.Base(a.Path)
 	cacheFile := filepath.Join(
@@ -219,17 +237,6 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 		return errors.Wrapf(err, "could not create cache folder for %s", cacheFile)
 	}
 
-	rg, service, err := c.newRestGuard()
-	if err != nil {
-		return err
-	}
-
-	t, err := c.prepareTicket(rg, service, artifactName)
-	if err != nil {
-		return err
-	}
-	defer t.Rip()
-
 	// Calculate on download the hashes available in the artifact.
 	hashes := []string{}
 	for _, h := range a.Checksums.VerificationHashes() {
@@ -242,20 +249,22 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 	// The bar is shown only if the downloads UI is active.
 	var bar *progress.Bar
 	ui := progress.Current()
-	opts := &specs.DownloadOpts{
-		Hashes: hashes,
-		WriterCb: func(t *specs.RestTicket) (io.Writer, error) {
-			if ui == nil {
-				return nil, nil
-			}
-			// On retry of a truncated download Rest Guard calls
-			// again the callback. Remove the bar of the failed attempt.
-			if bar != nil {
-				bar.Finish()
-			}
-			bar = ui.NewBar(msg, t.Response.ContentLength)
-			return bar, nil
-		},
+	newOpts := func() *specs.DownloadOpts {
+		return &specs.DownloadOpts{
+			Hashes: hashes,
+			WriterCb: func(t *specs.RestTicket) (io.Writer, error) {
+				if ui == nil {
+					return nil, nil
+				}
+				// On retry of a truncated download Rest Guard calls
+				// again the callback. Remove the bar of the failed attempt.
+				if bar != nil {
+					bar.Finish()
+				}
+				bar = ui.NewBar(msg, t.Response.ContentLength)
+				return bar, nil
+			},
+		}
 	}
 
 	// The file is renamed to the cache file only after the
@@ -264,11 +273,15 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 
 	Debug("Downloading artifact", artifactName, "from", c.Repository.Name)
 	start := time.Now()
-	artefact, err := rg.DoDownloadWithOpts(t, partFile, opts)
+	artefact := c.downloadFromRepeaters(artifactName, partFile, a.Checksums, newOpts)
+	if artefact == nil {
+		artefact, err = c.downloadFromUrls(artifactName, partFile, newOpts())
+	}
 	if bar != nil {
 		bar.Finish()
 	}
 	if err != nil {
+		os.Remove(partFile)
 		return errors.Wrapf(err, "Error on download artifact %s", artifactName)
 	}
 
@@ -301,10 +314,14 @@ func (c *HttpClient) DownloadArtifact(a *artifact.PackageArtifact, msg string) e
 }
 
 func (c *HttpClient) DownloadFile(name string) (string, error) {
-	rg, service, err := c.newRestGuard()
-	if err != nil {
-		return "", err
-	}
+	return c.DownloadFileWithChecksums(name, nil)
+}
+
+// DownloadFileWithChecksums downloads the file using the checksums
+// to verify the files received from the repeaters. The file received from
+// the urls of the repository must be verified by the caller.
+func (c *HttpClient) DownloadFileWithChecksums(name string,
+	checksums artifact.Checksums) (string, error) {
 
 	file, err := c.Config.GetSystem().TempFile("HttpClient")
 	if err != nil {
@@ -312,21 +329,25 @@ func (c *HttpClient) DownloadFile(name string) (string, error) {
 	}
 	file.Close()
 
-	t, err := c.prepareTicket(rg, service, name)
-	if err != nil {
-		os.Remove(file.Name())
-		return "", err
+	// Without checksums the documents are verified by the caller.
+	hashes := []string{string(artifact.SHA256)}
+	if expected := checksums.VerificationHashes(); len(expected) > 0 {
+		hashes = []string{}
+		for _, h := range expected {
+			hashes = append(hashes, string(h))
+		}
 	}
-	defer t.Rip()
+	newOpts := func() *specs.DownloadOpts {
+		return &specs.DownloadOpts{Hashes: hashes}
+	}
 
 	Debug("Downloading", name, "from", c.Repository.Name)
 
 	start := time.Now()
-	artefact, err := rg.DoDownloadWithOpts(t, file.Name(),
-		&specs.DownloadOpts{
-			// The documents are verified by the caller.
-			Hashes: []string{string(artifact.SHA256)},
-		})
+	artefact := c.downloadFromRepeaters(name, file.Name(), checksums, newOpts)
+	if artefact == nil {
+		artefact, err = c.downloadFromUrls(name, file.Name(), newOpts())
+	}
 	if err != nil {
 		os.Remove(file.Name())
 		return "", errors.Wrapf(err, "Error on download file %s", name)

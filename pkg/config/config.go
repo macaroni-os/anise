@@ -275,8 +275,10 @@ type AniseConfig struct {
 	PackagesMaskDir      []string          `yaml:"packages_maskdir,omitempty" mapstructure:"packages_maskdir,omitempty"`
 	ConfigProtectSkip    bool              `yaml:"config_protect_skip,omitempty" mapstructure:"config_protect_skip"`
 	ConfigFromHost       bool              `yaml:"config_from_host,omitempty" mapstructure:"config_from_host"`
-	CacheRepositories    []AniseRepository `yaml:"repetitors,omitempty" mapstructure:"repetitors"`
 	SystemRepositories   []AniseRepository `yaml:"repositories,omitempty" mapstructure:"repositories"`
+
+	// Servers used before the urls of the repositories.
+	Repeaters []AniseRepeater `yaml:"repeaters,omitempty" mapstructure:"repeaters"`
 
 	FinalizerEnvs []AniseKV `json:"finalizer_envs,omitempty" yaml:"finalizer_envs,omitempty" mapstructure:"finalizer_envs,omitempty"`
 
@@ -382,7 +384,6 @@ func GenDefault(viper *v.Viper) {
 	viper.SetDefault("config_protect_skip", false)
 	// TODO: Set default to false when we are ready for migration.
 	viper.SetDefault("config_from_host", true)
-	viper.SetDefault("cache_repositories", []string{})
 	viper.SetDefault("system_repositories", []string{})
 	viper.SetDefault("finalizer_envs", make(map[string]string, 0))
 
