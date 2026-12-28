@@ -49,6 +49,47 @@ builds:
       - 6
       - 7
 
+  - id: anise-repeater
+    dir: anise-repeaters/anise-repeater
+    binary: anise-repeater
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w
+      - -X 'github.com/macaroni-os/anise/pkg/config.BuildTime={{ time "2006-01-02 15:04:05 MST" }}'
+      - -X 'github.com/macaroni-os/anise/pkg/config.BuildCommit={{ .FullCommit }}'
+      - -X 'github.com/macaroni-os/anise/pkg/config.BuildGoVersion={{ .Env.GOVERSION }}'
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm
+      - arm64
+      - 386
+    goarm:
+      - 6
+      - 7
+
+  - id: anise-repeaters-loader
+    dir: anise-repeaters/anise-repeaters-loader
+    binary: anise-repeaters-loader
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w
+      - -X 'github.com/macaroni-os/anise/pkg/config.BuildTime={{ time "2006-01-02 15:04:05 MST" }}'
+      - -X 'github.com/macaroni-os/anise/pkg/config.BuildCommit={{ .FullCommit }}'
+      - -X 'github.com/macaroni-os/anise/pkg/config.BuildGoVersion={{ .Env.GOVERSION }}'
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm
+      - arm64
+      - 386
+    goarm:
+      - 6
+      - 7
 
 archives:
   - id: anise
@@ -68,6 +109,28 @@ archives:
     format: binary
     name_template: >-
       anise-build-{{ .Tag }}-{{ .Os }}-
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else if eq .Arch "386" }}i386
+      {{- else }}{{ .Arch }}{{ end }}
+      {{ if .Arm }}v{{ .Arm }}{{ end }}
+
+  - id: anise-repeater
+    builds:
+      - anise-repeater
+    format: binary
+    name_template: >-
+      anise-repeater-{{ .Tag }}-{{ .Os }}-
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else if eq .Arch "386" }}i386
+      {{- else }}{{ .Arch }}{{ end }}
+      {{ if .Arm }}v{{ .Arm }}{{ end }}
+
+  - id: anise-repeaters-loader
+    builds:
+      - anise-repeaters-loader
+    format: binary
+    name_template: >-
+      anise-repeaters-loader-{{ .Tag }}-{{ .Os }}-
       {{- if eq .Arch "amd64" }}x86_64
       {{- else if eq .Arch "386" }}i386
       {{- else }}{{ .Arch }}{{ end }}
