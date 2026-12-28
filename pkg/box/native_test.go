@@ -50,6 +50,19 @@ var _ = Describe("Native box", func() {
 	})
 
 	Context("Arguments", func() {
+		It("Refuses the mounts of the configuration with nobind", func() {
+			if os.Geteuid() != 0 {
+				Skip("root is required")
+			}
+			cfg := config.NewAniseConfig(nil)
+			cfg.GetBox().NativeOpts = &config.NativeOpts{
+				NoBind: true, Mounts: []string{"/a:/b"},
+			}
+			b := NewNativeBox("sh", []string{}, []string{}, []string{},
+				GinkgoT().TempDir(), false, true, true, cfg)
+			Expect(b.Run()).To(MatchError(ContainSubstring("nobind")))
+		})
+
 		It("Generates the arguments of the exec command", func() {
 			b := NewNativeBox("sh", []string{"-c", "a b"}, []string{"/a:/b"},
 				[]string{"FOO=1"}, "/rootfs", true, false, true,

@@ -74,6 +74,8 @@ func (n *NativeBox) Run() error {
 	if os.Geteuid() != 0 {
 		return errors.New("the native box requires root or the option --rootless")
 	}
+	// The mounts of the configuration are done before the mounts of the caller.
+	n.HostMounts = append(append([]string{}, n.opts().Mounts...), n.HostMounts...)
 	if n.opts().NoBind && len(n.HostMounts) > 0 {
 		return errors.New("the nobind option can't be used with additional mounts")
 	}

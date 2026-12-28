@@ -10,6 +10,9 @@ type NativeOpts struct {
 	Cpu string `yaml:"cpu,omitempty" json:"cpu,omitempty" mapstructure:"cpu"`
 	// Disable the bind of /proc, /sys, /dev.
 	NoBind bool `yaml:"nobind,omitempty" json:"nobind,omitempty" mapstructure:"nobind"`
+	// Additional paths to bind from the host in the format
+	// <path> or <source>:<target>.
+	Mounts []string `yaml:"mounts,omitempty" json:"mounts,omitempty" mapstructure:"mounts"`
 }
 
 func (o *NativeOpts) GetFlags() []string {
