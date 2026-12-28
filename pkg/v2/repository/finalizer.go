@@ -76,7 +76,7 @@ func (f *AniseFinalizer) RunInstall(targetRootfs string) error {
 
 	// Add environment variable with the list of the subsets enabled
 	envs = append(envs,
-		fmt.Sprintf("ANISE_SUBSETS=%s",
+		fmt.Sprintf("ANISE_ENABLE_SUBSETS=%s",
 			strings.Join(AniseCfg.Subsets.Enabled, " ")))
 
 	for _, c := range f.Install {
@@ -99,7 +99,7 @@ func (f *AniseFinalizer) RunUninstall(targetRootfs string) error {
 
 	// Add environment variable with the list of the subsets enabled
 	envs = append(envs,
-		fmt.Sprintf("ANISE_SUBSETS=%s",
+		fmt.Sprintf("ANISE_ENABLE_SUBSETS=%s",
 			strings.Join(AniseCfg.Subsets.Enabled, " ")))
 
 	for _, c := range f.Uninstall {
