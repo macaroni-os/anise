@@ -120,6 +120,8 @@ github.com/geaaru/rest-guard v0.9.1 h1:RNGK3YcAjo2eiCDfLVgQOPRx6FhUSe54xgxVDfJqM
 github.com/geaaru/rest-guard v0.9.1/go.mod h1:ZpaS63t6sRIaS+rLMURs2xz5IpXDR2KFpL4Ee2IYt40=
 github.com/geaaru/tar-formers v0.12.0 h1:AcfsoaoqPABXxh1hNvK1pviXgpUGqeMmB3Yj0ucGr1k=
 github.com/geaaru/tar-formers v0.12.0/go.mod h1:TWr2axluWWtAVkeitJ7KgW2WfiM8dtXqJGvvBtqjuIM=
+github.com/geaaru/tar-formers v0.13.0 h1:fof3UAix3VfmlWgk4pcSe3iuksYbHAFB4gGTMUtMuoY=
+github.com/geaaru/tar-formers v0.13.0/go.mod h1:TWr2axluWWtAVkeitJ7KgW2WfiM8dtXqJGvvBtqjuIM=
 github.com/ghodss/yaml v1.0.0 h1:wQHKEahhL6wmXdzwWG11gIVCkOv05bNOh+Rxn0yngAk=
 github.com/ghodss/yaml v1.0.0/go.mod h1:4dBDuWmgqj2HViK6kFavaiC9ZROes6MMH2rRYeMEF04=
 github.com/gkampitakis/ciinfo v0.3.2 h1:JcuOPk8ZU7nZQjdUhctuhQofk7BGHuIy0c9Ez8BNhXs=

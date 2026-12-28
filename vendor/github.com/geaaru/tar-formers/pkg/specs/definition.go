@@ -65,6 +65,9 @@ type SpecFile struct {
 
 	// Validate extract when the file is been closed.
 	Validate bool `yaml:"validate,omitempty" json:"validate,omitempty"`
+	// Skip the fsync of the extracted files. It's faster, but the files could
+	// be lost on system crash: to use only with temporary targets.
+	SkipSync bool `yaml:"skip_sync,omitempty" json:"skip_sync,omitempty"`
 	Summary  bool `yaml:"summary,omitempty" json:"summary,omitempty"`
 
 	// Writer specific section

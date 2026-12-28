@@ -103,27 +103,23 @@ func (t *TarFormers) CreateFile(dir, name string, mode os.FileMode, reader io.Re
 		defer t.waitGroup.Done()
 		defer t.semaphore.Release(1)
 
-		if err := f.Sync(); err != nil {
-			t.flushMutex.Lock()
-			defer t.flushMutex.Unlock()
-			t.FlushErrs = append(t.FlushErrs, err)
-			f.Close()
+		if !t.Task.SkipSync {
+			if err := f.Sync(); err != nil {
+				f.Close()
+				t.addFlushError(err)
+				return
+			}
+		}
 
-		} else {
-
-			f.Close()
-			if t.Task.Validate {
-				exists, err := t.ExistFile(file)
-				if err != nil {
-					t.FlushErrs = append(t.FlushErrs,
-						errors.New(fmt.Sprintf("For file %s validation failed: %s",
-							file, err.Error())))
-				} else if !exists {
-					t.FlushErrs = append(t.FlushErrs,
-						errors.New(fmt.Sprintf("For file %s validation failed: file not found.",
-							file)))
-				}
-
+		f.Close()
+		if t.Task.Validate {
+			exists, err := t.ExistFile(file)
+			if err != nil {
+				t.addFlushError(fmt.Errorf(
+					"For file %s validation failed: %s", file, err.Error()))
+			} else if !exists {
+				t.addFlushError(fmt.Errorf(
+					"For file %s validation failed: file not found.", file))
 			}
 		}
 
@@ -140,6 +136,14 @@ func (t *TarFormers) CreateFile(dir, name string, mode os.FileMode, reader io.Re
 	}
 
 	return nil, nil
+}
+
+// addFlushError stores the error of a file. It's called by the
+// goroutines of the files in parallel.
+func (t *TarFormers) addFlushError(err error) {
+	t.flushMutex.Lock()
+	defer t.flushMutex.Unlock()
+	t.FlushErrs = append(t.FlushErrs, err)
 }
 
 func (t *TarFormers) ExistFile(path string) (bool, error) {

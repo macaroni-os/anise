@@ -46,6 +46,7 @@ func NewSpecFile() *SpecFile {
 		EnableMutex:      false,
 		OverwritePerms:   false,
 		Validate:         false,
+		SkipSync:         false,
 
 		mapModifier:   make(map[string]bool, 0),
 		ignoreRegexes: []*regexp.Regexp{},
