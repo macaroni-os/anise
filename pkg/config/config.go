@@ -74,10 +74,11 @@ type AniseGeneralConfig struct {
 }
 
 type AniseBoxConfig struct {
-	// Box Backend (possible values: pivot, fchroot, native)
+	// Box Backend (possible values: pivot, fchroot, native, buildah)
 	Backend     string       `yaml:"backend,omitempty" json:"backend,omitempty" mapstructure:"backend,omitempty"`
 	FchrootOpts *FchrootOpts `yaml:"fchroot_opts,omitempty" json:"fchroot_opts,omitempty" mapstructure:"fchroot_opts,omitempty"`
 	NativeOpts  *NativeOpts  `yaml:"native_opts,omitempty" json:"native_opts,omitempty" mapstructure:"native_opts,omitempty"`
+	BuildahOpts *BuildahOpts `yaml:"buildah_opts,omitempty" json:"buildah_opts,omitempty" mapstructure:"buildah_opts,omitempty"`
 }
 
 type AniseSolverOptions struct {

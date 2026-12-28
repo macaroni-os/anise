@@ -24,10 +24,11 @@ const (
 	PivotBackend   = "pivot"
 	FchrootBackend = "fchroot"
 	NativeBackend  = "native"
+	BuildahBackend = "buildah"
 )
 
 // Backends is the list of the supported backends.
-var Backends = []string{PivotBackend, FchrootBackend, NativeBackend}
+var Backends = []string{PivotBackend, FchrootBackend, NativeBackend, BuildahBackend}
 
 type Box interface {
 	Run() error
@@ -59,6 +60,9 @@ func NewBox(cmd string, args, hostmounts, env []string,
 			rootfs, stdin, stdout, stderr, cfg)
 	} else if backend == NativeBackend {
 		return NewNativeBox(cmd, args, hostmounts, env,
+			rootfs, stdin, stdout, stderr, cfg)
+	} else if backend == BuildahBackend {
+		return NewBuildahBox(cmd, args, hostmounts, env,
 			rootfs, stdin, stdout, stderr, cfg)
 	} else {
 		return &DefaultBox{

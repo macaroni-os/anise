@@ -33,6 +33,10 @@ var _ = Describe("Native box", func() {
 			_, ok = newBox().(*NativeBox)
 			Expect(ok).To(BeTrue())
 
+			cfg.GetBox().Backend = "buildah"
+			_, ok = newBox().(*BuildahBox)
+			Expect(ok).To(BeTrue())
+
 			cfg.GetBox().Backend = "fchroot"
 			_, ok = newBox().(*FchrootBox)
 			Expect(ok).To(BeTrue())
