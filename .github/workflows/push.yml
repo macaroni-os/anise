@@ -48,6 +48,33 @@ jobs:
                     env "UNIT_TEST_DOCKER_IMAGE_REPOSITORY=${{ secrets.DOCKER_TESTING_UNIT_TEST_IMAGE }}" \
                     make test-integration
 
+  tests-integration-buildah:
+    name: Integration tests with Buildah
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install Go
+        uses: actions/setup-go@v3
+        with:
+          go-version: 1.26.x
+
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y buildah
+          buildah --version
+
+      - name: Tests with Buildah backend
+        run: |
+          for t in 01_simple 16_caps 16_perms 26_owners 31_join 46_box_buildah 47_build_buildah ; do
+            sudo -E env "PATH=$PATH" \
+              env "ANISE_BACKEND=buildah" \
+              env "SINGLE_TEST=$t.sh" \
+              make test-integration
+          done
+
   tests-unit:
     name: Unit tests
     runs-on: ubuntu-latest

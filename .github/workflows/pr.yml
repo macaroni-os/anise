@@ -32,6 +32,36 @@ jobs:
         env "ANISE_BACKEND=dockerv3" \
         make test-integration
 
+  tests-integration-buildah:
+    strategy:
+      matrix:
+        go-version: [1.26.x]
+        platform: [ubuntu-latest]
+    runs-on: ${{ matrix.platform }}
+    steps:
+    - name: Install Go
+      uses: actions/setup-go@v3
+      with:
+        go-version: ${{ matrix.go-version }}
+
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Install deps
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y buildah
+        buildah --version
+
+    - name: Tests with Buildah backend
+      run: |
+        for t in 01_simple 16_caps 16_perms 26_owners 31_join 46_box_buildah 47_build_buildah ; do
+          sudo -E env "PATH=$PATH" \
+            env "ANISE_BACKEND=buildah" \
+            env "SINGLE_TEST=$t.sh" \
+            make test-integration
+        done
+
   tests-unit:
     strategy:
       matrix:
