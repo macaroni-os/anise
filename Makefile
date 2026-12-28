@@ -68,6 +68,14 @@ build:
 build-build:
 	CGO_ENABLED=0 go build -ldflags '$(LDFLAGS)' -o ./anise-build/anise-build ./anise-build
 
+.PHONY: build-repeaters
+build-repeaters:
+	CGO_ENABLED=0 go build -ldflags '$(LDFLAGS)' -o ./anise-repeaters/anise-repeater/anise-repeater ./anise-repeaters/anise-repeater
+	CGO_ENABLED=0 go build -ldflags '$(LDFLAGS)' -o ./anise-repeaters/anise-repeaters-loader/anise-repeaters-loader ./anise-repeaters/anise-repeaters-loader
+
+.PHONY: build-all
+build-all: build build-build build-repeaters
+
 .PHONY: build-small
 build-small:
 	@$(MAKE) LDFLAGS+="-s -w" build
@@ -77,6 +85,12 @@ build-small:
 build-build-small:
 	@$(MAKE) LDFLAGS+="-s -w" build-build
 	upx --brute -1 anise-build/$(NAME)-build
+
+.PHONY: build-repeaters-small
+build-repeaters-small:
+	@$(MAKE) LDFLAGS+="-s -w" build-repeaters
+	upx --brute -1 anise-repeaters/anise-repeater/anise-repeater
+	upx --brute -1 anise-repeaters/anise-repeaters-loader/anise-repeaters-loader
 
 .PHONY: image
 image:
