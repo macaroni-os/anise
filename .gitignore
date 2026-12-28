@@ -2,6 +2,8 @@
 *.swo
 anise
 anise-build/anise-build
+anise-repeaters/anise-repeater/anise-repeater
+anise-repeaters/anise-repeaters-loader/anise-repeaters-loader
 tests/integration/shunit2
 tests/integration/bin
 release/
