@@ -1,0 +1,5 @@
+image: alpine
+steps:
+  - mkdir /data && echo one > /data/shared && ln /data/shared /data/zlink
+  - echo one > /data/one && touch -d '2001-01-01 00:00:00' /data/one
+  - cp /bin/busybox /data/su && chown 0:250 /data/su && chmod 4755 /data/su

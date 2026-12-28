@@ -1,0 +1,13 @@
+image: alpine
+requires:
+  - category: test
+    name: one
+    version: ">=0"
+  - category: test
+    name: two
+    version: ">=0"
+steps:
+  - mkdir /out && cp -a /data /out/
+package_dir: /out
+excludes:
+  - excluded

@@ -1,0 +1,4 @@
+image: alpine
+steps:
+  - mkdir /data && echo two > /data/shared && ln -s /data/shared /data/abs
+  - echo two > /data/excluded
