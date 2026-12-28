@@ -130,6 +130,10 @@
 #  - key: "BUILD_ISO"
 #    value: "1"
 #
+# The finalizers always receive also these variables:
+#   ANISE_VERSION: version of anise.
+#   ANISE_ENABLE_SUBSETS: enabled subsets separated by a space.
+#
 # System repositories
 # ---------------------------------------------
 # In alternative to define repositories files
@@ -253,6 +257,13 @@
 #     Disable the bind of /proc, /sys and /dev.
 #     It can't be used with additional mounts.
 #     nobind: false
+#
+#     Additional paths of the host to mount in the rootfs, in the
+#     format <path> or <source>:<target>. They are used by the finalizers
+#     and by the box exec command, in addition to the paths of the -m option.
+#     mounts:
+#       - /var/cache/distfiles
+#       - /home/user/src:/mnt/src
 #
 #   Options of the buildah backend. It requires the buildah
 #   tool installed on the host.
