@@ -443,16 +443,17 @@ func (b *Buildah) GeneratePackage(art *artifact.PackageArtifact,
 
 	art.CompileSpec.GetPackage().SetBuildTimestamp(time.Now().String())
 
-	// Generate metadata.yaml file.
-	metadataFile := filepath.Join(builddir, art.GetPackage().GetFingerPrint()+
-		"."+pkg.PackageMetaSuffix)
-	err = art.WriteYaml(metadataFile)
+	// Generate extra-metadata.json file. The metadata.yaml contains
+	// its checksums.
+	err = art.WriteExtraMetadata(builddir)
 	if err != nil {
 		return err
 	}
 
-	// Generate extra-metadata.json file
-	return art.WriteExtraMetadata(builddir)
+	// Generate metadata.yaml file.
+	metadataFile := filepath.Join(builddir, art.GetPackage().GetFingerPrint()+
+		"."+pkg.PackageMetaSuffix)
+	return art.WriteYaml(metadataFile)
 }
 
 // setArtifactFiles sets the files of the package.
