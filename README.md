@@ -85,6 +85,8 @@ Some notes about `anise`:
       esac
   ```
 
+* it supports `repeaters`: servers with a cache of the packages used before the urls of the repositories. See [Repeaters](#repeaters).
+
 * it supports packages `mask` like in Funtoo/Gentoo. This is a mandatory feature to permit different
   versions of the same packages and to avoid only the major version release being installed.
   In a similar way, the same happens when there are two packages supplying the same provides but
@@ -317,3 +319,234 @@ Will be soon integrated with Macaroni OS documentation.
 ## License
 
 Anise is distributed under the terms of GPLv3, check out the LICENSE file.
+
+## Repeaters
+
+`anise-repeater` is a cache server for the packages used by your installations. It reduces the
+bandwidth used from the CDN and speeds up the installations executed periodically (for example on CI/CD).
+
+```
+anise --- https + X-Anise-* headers ---> anise-repeater --- https ---> repository
+  |                                                                       ^
+  +------------- repository.yaml (strict validation), fallback -----------+
+```
+
+Start the server with a self-signed certificate:
+
+```bash
+$> anise-repeater gencert --host myserver1.local --cert /etc/anise/repeater.crt --key /etc/anise/repeater.key
+sha256:6b1f...
+$> anise-repeater serve --config /etc/anise/repeater.yaml
+```
+
+and define it in the `anise.yaml` of the clients:
+
+```yaml
+repeaters:
+  - name: "myserver1"
+    enable: true
+    url: "https://myserver1.local:8443"
+    # Names of the repositories that use the repeater, "*" for all
+    repositories:
+      - "macaroni-*"
+    tls:
+      fingerprint: "sha256:6b1f..."
+```
+
+**Identity of the repeater.** It's verified through the fingerprint of its public key, a CA (`tls.ca`) or the
+CAs of the system. The repeater could identify the clients with a certificate (`tls.client_ca`) or a token.
+
+**Certificates created with openssl.** The command `gencert` isn't mandatory: the repeater accepts every
+certificate and private key in PEM format. The key must be without password (`-nodes`).
+
+A self-signed certificate, verified by the clients with `tls.fingerprint`:
+
+```bash
+$> openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+     -subj "/CN=myserver1.local" -addext "subjectAltName=DNS:myserver1.local,IP:192.168.1.10" \
+     -keyout /etc/anise/repeater.key -out /etc/anise/repeater.crt
+$> anise-repeater fingerprint /etc/anise/repeater.crt
+sha256:6b1f...
+```
+
+A certificate signed by your CA, verified by the clients with `tls.ca`. With more repeaters the clients need only
+the certificate of the CA:
+
+```bash
+# Create the CA
+$> openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+     -subj "/CN=Anise CA" -keyout ca.key -out ca.crt
+
+# Create the certificate of the repeater
+$> openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+     -subj "/CN=myserver1.local" -keyout repeater.key -out repeater.csr
+$> printf 'subjectAltName=DNS:myserver1.local,IP:192.168.1.10\nextendedKeyUsage=serverAuth\n' > repeater.ext
+$> openssl x509 -req -in repeater.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 825 \
+     -extfile repeater.ext -out repeater.crt
+```
+
+```yaml
+    tls:
+      ca: "/etc/anise/repeater-ca.crt"
+```
+
+The certificates of the clients are created in the same way with `extendedKeyUsage=clientAuth`: define the CA in
+the option `tls.client_ca` of the repeater and the options `tls.cert` and `tls.key` in the clients.
+
+* With `tls.ca` the host or the IP of the `url` must be available in the `subjectAltName`: the `CN` is ignored.
+* The fingerprint is of the public key and it's different from the value of `openssl x509 -fingerprint`. It doesn't
+  change if the certificate is renewed with the same key.
+* With only `tls.fingerprint` the expiration and the host of the certificate aren't checked.
+* With an intermediate CA the file of `tls.cert` must contain the certificate of the repeater followed by the
+  certificate of the intermediate CA.
+
+**Validation of the files:**
+
+| `validation` | `repository.yaml` from | Files without checksum from | A malicious repeater could alter the packages |
+|---|---|---|---|
+| `strict` (default) | repository | repository | no |
+| `relaxed` | repeater | repeater | yes, it's trusted like the repository |
+
+With `strict` the checksums of the trees and of the packages come from the repository: also with
+`tls.insecure_skip_verify` a file altered is refused and retrieved from the repository. The `relaxed` validation
+works without access to the repository and always requires a verified identity of the repeater.
+
+**Cache of the packages only.** With `only_packages: true` the client uses the repeater only for the packages and
+their extra metadata and verifies them with the checksums received from the repository. All the other files are always
+retrieved from the urls of the repository, also with the `relaxed` validation:
+
+| `only_packages` | `validation` | `repository.yaml` | Trees | Packages and extra metadata | Without checksum |
+|---|---|---|---|---|---|
+| `false` (default) | `strict` (default) | repository | repeater | repeater | repository |
+| `false` | `relaxed` | repeater | repeater | repeater | repeater |
+| `true` | `strict` or `relaxed` | repository | repository | repeater | repository |
+
+The extra metadata (`*.extra-metadata.json.zstd`) are used by `anise security check-package` to check the installed
+files. `anise-build build` writes their checksums in the field `extra_metadata_checksums` of the `metadata.yaml` of the
+package and `create-repo` adds them to the tree. The packages built with a previous version don't have this field: they
+are in the last column of the table until a new build and `check-package` prints a warning because the integrity of
+their extra metadata isn't verified. A local file with a different checksum is downloaded again.
+
+**How `anise` retrieves a file.** The repeaters are used only for the repositories with type `http`. For every file:
+
+1. A package already available in the local cache is used without requests.
+2. The enabled repeaters are tried in the order of the `anise.yaml`. A repeater is skipped if:
+   * its configuration isn't valid (a warning is printed one time);
+   * the file is without checksum and the `validation` is `strict`;
+   * `only_packages` is enabled and the file isn't a package or its extra metadata with a checksum;
+   * the name of the repository isn't in its `repositories`. The option is mandatory, accepts wildcards and
+     with `*` all the repositories use the repeater;
+   * it's down.
+3. The checksums of the received file are verified. If they are different the file is discarded and it's tried the
+   next repeater.
+4. If no repeater supplies the file, it's retrieved from the urls of the repository and verified in the same way.
+
+A sync downloads the `repository.yaml`, that contains the checksums of the trees. The trees contain the checksums of
+the packages: with `strict` only the first file is always retrieved from the repository.
+
+| Problem with the repeater | Behavior of `anise` |
+|---|---|
+| Not reachable or identity not verified | warning, the repeater isn't used until the end of the command |
+| File not in the cache (`ABSENT`) or answer with an error code | next repeater only for this file |
+| No data for `timeout` seconds | next repeater only for this file |
+| Checksum different | warning, next repeater only for this file |
+
+There aren't retries on the same repeater and its redirects are refused. A download fails only if a valid file isn't
+available from the urls of the repository too.
+
+**Protocol.** The repeater receives the name of the repository (`X-Anise-Repository`), its urls
+(`X-Anise-Upstream`) and the expected checksums (`X-Anise-Checksum`). Every repository of the `repeater.yaml` has
+its TTL and could use a different url (`target`), for example an internal mirror. The credentials of the
+repositories are never sent: the repeater uses the credentials of its configuration.
+
+**Mode of the repeater:**
+
+| `mode` | File not available in the cache | The cache is filled by |
+|---|---|---|
+| `active` (default) | retrieved from the repository and sent to the client during the download | clients and loader |
+| `passive` | error `404` with `X-Anise-Cache: ABSENT`, anise uses the urls of the repository | loader |
+
+The packages are loaded with `anise-repeaters-loader`:
+
+```bash
+$> anise search --installed . | anise-repeaters-loader --to myserver1 --to myserver2
+```
+
+The loader sends only the list of the files: the repeaters download them from the repositories. With the mode
+`passive` the expired files must be loaded again: use `ttl: "0"` to maintain them.
+
+**Repositories not defined in the `repeater.yaml`.** The requests are refused. With `use_client_upstream: true` the
+repeater uses the url received from the client. Permit the access only to your clients with `auth.tokens`, `acl` or
+`tls.client_ca`: they could retrieve files from every url reachable by the repeater.
+
+**Permissions.** They are checked in this order: IP of the client (`acl`), token, `acl` of the repository.
+
+| Operation | Token | Without the option |
+|---|---|---|
+| `download` | `auth.tokens` or `auth.loader_tokens` | permitted to all |
+| `prefetch` | `auth.loader_tokens` | same permissions of the download |
+| `admin` | `auth.admin_tokens` | disabled |
+
+**API of the files:**
+
+| API | Used by | Answer |
+|---|---|---|
+| `GET /v1/files/<file>` | `anise` | the content of the file |
+| `POST /v1/prefetch/<file>` | `anise-repeaters-loader` | without content, at the end of the download in the cache |
+| `GET /v1/health` | monitoring, load balancers | `ok` |
+
+* `/v1/files/` and `/v1/prefetch/` require the headers `X-Anise-Repository` and `X-Anise-Upstream` (one for every
+  url, max 16). The header `X-Anise-Checksum` (`sha256=<hex>,blake2b=<hex>`) is optional.
+
+* `/v1/prefetch/` retrieves the missing files also with the mode `passive`.
+
+* `/v1/health` checks only that the server is running, not the repositories or the disk. It doesn't use tokens and
+  `acl`, but with `tls.client_ca` the certificate of the client is required.
+
+The header `X-Anise-Cache` of the answer contains the status of the file:
+
+| `X-Anise-Cache` | Description |
+|---|---|
+| `HIT` | available in the cache |
+| `MISS` | retrieved from the repository |
+| `STALE` | expired and not refreshed, but with the checksum requested by the client |
+| `ABSENT` | not available in the cache of a `passive` repeater (code `404`) |
+
+| Code | Description |
+|---|---|
+| `400` | invalid name of the file or invalid headers |
+| `401` | missing or invalid token |
+| `403` | address not permitted or repository not defined in the `repeater.yaml` |
+| `404` | file not available in the repository or in the cache (`ABSENT`) |
+| `409` | the file of the repository has a different checksum |
+| `502` | error on retrieve the file from the repository |
+
+With every error `anise` tries the next repeater and then the urls of the repository.
+
+```bash
+$> curl --cacert /etc/anise/repeater.crt https://myserver1.local:8443/v1/health
+ok
+$> curl --cacert /etc/anise/repeater.crt -H "Authorization: Bearer mytoken" \
+     -H "X-Anise-Repository: macaroni-commons" -H "X-Anise-Upstream: https://cdn.mydomain.org/macaroni" \
+     -O https://myserver1.local:8443/v1/files/repository.yaml
+```
+
+**Clean of the cache.** The flush removes the files that describe the version of a repository (`repository.yaml`,
+`tree.tar.zst`, `compilertree.tar.zst`, etc.) and maintains the packages with their extra metadata. The purge removes all the files.
+
+| API | `anise-repeaters-loader` | Description |
+|---|---|---|
+| `POST /v1/repositories/<name>/flush` | `flush-version <name>` | Flush of a repository |
+| `POST /v1/repositories/flush` | `flush-version --all` | Flush of all the repositories |
+| `DELETE /v1/repositories/<name>` | `purge <name>` | Purge of a repository |
+| `DELETE /v1/repositories` | `purge --all` | Purge of the cache |
+
+```bash
+$> anise-repeaters-loader flush-version --to https://myserver1.local:8443 --fingerprint sha256:6b1f... \
+     --token myadmintoken macaroni-commons
+```
+
+`--to` accepts also the name of a repeater of the `anise.yaml`. The token could be defined also with the env
+`ANISE_REPEATER_TOKEN`, not visible in the list of the processes.
+
+See [repeater.yaml](contrib/config/repeater.yaml) and [anise.yaml](contrib/config/anise.yaml) for all the options.
