@@ -60,6 +60,34 @@ var _ = Describe("Helpers", func() {
 		})
 	})
 
+	Context("CopyDirNoSync", func() {
+		It("Copies files, modes and links", func() {
+			src := GinkgoT().TempDir()
+			dst := filepath.Join(GinkgoT().TempDir(), "workdir")
+			Expect(os.Mkdir(filepath.Join(src, "dir"), 0755)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(src, "dir", "run.sh"),
+				[]byte("new"), 0755)).To(Succeed())
+			Expect(os.Symlink("dir/run.sh", filepath.Join(src, "link"))).To(Succeed())
+
+			// An existing file is replaced.
+			Expect(os.MkdirAll(filepath.Join(dst, "dir"), 0755)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dst, "dir", "run.sh"),
+				[]byte("old content"), 0755)).To(Succeed())
+
+			Expect(fileHelper.CopyDirNoSync(src, dst)).To(Succeed())
+
+			data, err := os.ReadFile(filepath.Join(dst, "dir", "run.sh"))
+			Expect(err).ToNot(HaveOccurred())
+			Expect(string(data)).To(Equal("new"))
+			info, err := os.Stat(filepath.Join(dst, "dir", "run.sh"))
+			Expect(err).ToNot(HaveOccurred())
+			Expect(info.Mode().Perm()).To(Equal(os.FileMode(0755)))
+			link, err := os.Readlink(filepath.Join(dst, "link"))
+			Expect(err).ToNot(HaveOccurred())
+			Expect(link).To(Equal("dir/run.sh"))
+		})
+	})
+
 	Context("Orders dir and files correctly", func() {
 		It("puts files first and folders at end", func() {
 			testDir, err := os.MkdirTemp(os.TempDir(), "test")

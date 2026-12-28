@@ -430,7 +430,7 @@ func (d *Dockerv3) CreateBuildImage(art *artifact.PackageArtifact,
 		art.GetPackage().HumanReadableString()))
 
 	// Copy the working directory on staging dir
-	err = fhelpers.CopyDir(art.Path, workdir)
+	err = fhelpers.CopyDirNoSync(art.Path, workdir)
 	if err != nil {
 		return fmt.Errorf("Error on copy file on workdir %s: %s",
 			workdir, err.Error())
