@@ -22,7 +22,7 @@ require (
 	github.com/docker/go-units v0.5.0
 	github.com/geaaru/pkgs-checker v0.17.1
 	github.com/geaaru/rest-guard v0.9.1
-	github.com/geaaru/tar-formers v0.13.0
+	github.com/geaaru/tar-formers v0.13.1
 	github.com/ghodss/yaml v1.0.0
 	github.com/gofrs/flock v0.13.0
 	github.com/google/go-containerregistry v0.20.1

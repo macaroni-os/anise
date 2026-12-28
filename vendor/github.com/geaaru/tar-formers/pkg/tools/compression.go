@@ -123,7 +123,7 @@ func (o *TarReaderCompressionOpts) Close() {
 
 	if o.FileReader != nil {
 		o.FileReader.Close()
-		o.CompressReader = nil
+		o.FileReader = nil
 	}
 }
 
@@ -152,8 +152,7 @@ func NewNopCloseWriter(buf *bufio.Writer) *NopCloseWriter {
 }
 
 func (ncw *NopCloseWriter) Close() error {
-	ncw.Flush()
-	return nil
+	return ncw.Flush()
 }
 
 func NewNopCloseReader(r io.Reader) *NopCloseReader {
@@ -164,108 +163,113 @@ func (ncw *NopCloseReader) Close() error {
 	return nil
 }
 
-func PrepareTarReader(file string, opts *TarReaderCompressionOpts) error {
-	var err error
+// PrepareTarReader opens the input and initializes its decompressor. If setup
+// fails, it closes the input and leaves opts available for another attempt.
+func PrepareTarReader(file string, opts *TarReaderCompressionOpts) (err error) {
+	if opts.FileReader != nil || opts.CompressReader != nil {
+		return fmt.Errorf("tar reader is already prepared; close it before reuse")
+	}
+	var fileReader, compressReader io.ReadCloser
 	cMode := None
-
 	if file == "-" {
-		// POST: Using stdint for read
-		r := bufio.NewReader(os.Stdin)
-		opts.FileReader = NewNopCloseReader(r)
-
+		// POST: Using stdin for read
+		fileReader = NewNopCloseReader(bufio.NewReader(os.Stdin))
 		if !opts.UseExt {
 			cMode = opts.Mode
 		}
 	} else {
-		opts.FileReader, err = os.OpenFile(file, os.O_RDONLY, 0666)
+		f, err := os.OpenFile(file, os.O_RDONLY, 0666)
 		if err != nil {
-			return fmt.Errorf(
-				"Error on open file %s: %s", file, err.Error())
+			return fmt.Errorf("Error on open file %s: %s", file, err.Error())
 		}
-
+		fileReader = f
 		if opts.UseExt {
 			cMode = GetCompressionMode(file)
 		} else {
 			cMode = opts.Mode
 		}
 	}
+	defer func() {
+		if err != nil {
+			fileReader.Close()
+		}
+	}()
 
 	switch cMode {
 	case Gzip:
-		opts.CompressReader, err = gzip.NewReader(opts.FileReader)
-		if err != nil {
-			return err
-		}
+		compressReader, err = gzip.NewReader(fileReader)
 	case Zstd:
-		r, err := zstd.NewReader(opts.FileReader)
-		if err != nil {
-			return err
+		var r *zstd.Decoder
+		r, err = zstd.NewReader(fileReader)
+		if err == nil {
+			compressReader = r.IOReadCloser()
 		}
-		opts.CompressReader = r.IOReadCloser()
 	case Xz:
-		r, err := xz.NewReader(opts.FileReader)
-		if err != nil {
-			return err
+		var r *xz.Reader
+		r, err = xz.NewReader(fileReader)
+		if err == nil {
+			compressReader = NewNopCloseReader(r)
 		}
-		opts.CompressReader = NewNopCloseReader(r)
 	case Bzip2:
-		opts.CompressReader, err = bzip2.NewReader(opts.FileReader, nil)
-		if err != nil {
-			return err
-		}
+		compressReader, err = bzip2.NewReader(fileReader, nil)
 	}
-
+	if err != nil {
+		return err
+	}
+	opts.FileReader = fileReader
+	opts.CompressReader = compressReader
 	return nil
 }
 
-func PrepareTarWriter(file string, opts *TarCompressionOpts) error {
-	var err error
+// PrepareTarWriter creates the output and initializes its compressor. Failed
+// setup closes an opened file and does not publish partial writer state.
+func PrepareTarWriter(file string, opts *TarCompressionOpts) (err error) {
+	if opts.FileWriter != nil || opts.CompressWriter != nil {
+		return fmt.Errorf("tar writer is already prepared; close it before reuse")
+	}
+	var fileWriter, compressWriter io.WriteCloser
 	cMode := None
-
 	if file == "-" {
 		// POST: Using stdout for write
-		w := bufio.NewWriter(os.Stdout)
-		opts.FileWriter = NewNopCloseWriter(w)
-
+		fileWriter = NewNopCloseWriter(bufio.NewWriter(os.Stdout))
 		if !opts.UseExt {
 			cMode = opts.Mode
 		}
 	} else {
-		opts.FileWriter, err = os.Create(file)
+		f, err := os.Create(file)
 		if err != nil {
-			return fmt.Errorf(
-				"Error on create file %s: %s", file, err.Error())
+			return fmt.Errorf("Error on create file %s: %s", file, err.Error())
 		}
-
+		fileWriter = f
 		if opts.UseExt {
 			cMode = GetCompressionMode(file)
 		} else {
 			cMode = opts.Mode
 		}
 	}
+	defer func() {
+		// Do not flush stdout's buffered partial stream after failed setup.
+		if err != nil && file != "-" {
+			fileWriter.Close()
+		}
+	}()
 
 	switch cMode {
-
 	case Gzip:
-		w := gzip.NewWriter(opts.FileWriter)
+		w := gzip.NewWriter(fileWriter)
 		w.SetConcurrency(1<<20, runtime.NumCPU())
-		opts.CompressWriter = w
+		compressWriter = w
 	case Zstd:
-		opts.CompressWriter, err = zstd.NewWriter(opts.FileWriter)
-		if err != nil {
-			return err
-		}
+		compressWriter, err = zstd.NewWriter(fileWriter)
 	case Xz:
-		opts.CompressWriter, err = xz.NewWriter(opts.FileWriter)
-		if err != nil {
-			return err
-		}
+		compressWriter, err = xz.NewWriter(fileWriter)
 	case Bzip2:
-		opts.CompressWriter, err = bzip2.NewWriter(opts.FileWriter, nil)
-		if err != nil {
-			return err
-		}
+		compressWriter, err = bzip2.NewWriter(fileWriter, nil)
 	}
-
+	if err != nil {
+		return err
+	}
+	opts.FileWriter = fileWriter
+	opts.CompressWriter = compressWriter
 	return nil
 }
