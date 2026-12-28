@@ -18,6 +18,7 @@ const (
 	DockerBackend   = "docker"
 	DockerBackendV2 = "dockerv2"
 	DockerBackendV3 = "dockerv3"
+	BuildahBackend  = "buildah"
 )
 
 type BackendCompiler interface {
@@ -44,6 +45,8 @@ func NewBackend(s string, c *cfg.AniseConfig) (BackendCompiler, error) {
 	switch s {
 	case DockerBackend, DockerBackendV2, DockerBackendV3:
 		compilerBackend = NewDockerv3Backend(c)
+	case BuildahBackend:
+		compilerBackend = NewBuildahBackend(c)
 	default:
 		return nil, fmt.Errorf("invalid backend %s. Unsupported", s)
 	}

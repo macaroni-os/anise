@@ -184,7 +184,7 @@ func NewTreeImageCommand(config *AniseConfig) *cobra.Command {
 
 	ans.Flags().StringSlice("default-values", []string{},
 		"Build default values file to interpolate with each package")
-	ans.Flags().String("backend", "dockerv3", "backend used (docker)")
+	ans.Flags().String("backend", "dockerv3", "backend used (docker,buildah)")
 	ans.Flags().StringP("output", "o", "terminal", "Output format ( Defaults: terminal, available: json,yaml )")
 	ans.Flags().StringArrayP("tree", "t", []string{path}, "Path of the tree to use.")
 	ans.Flags().String("image-repository", "anise/cache", "Default base image string for generated image")

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	bhelpers "github.com/macaroni-os/anise/anise-build/cmd/helpers"
+	"github.com/macaroni-os/anise/anise-build/pkg/v2/backend"
 	solver "github.com/macaroni-os/anise/anise-build/pkg/v2/solver"
 	"github.com/macaroni-os/anise/cmd/util"
 	cfg "github.com/macaroni-os/anise/pkg/config"
@@ -80,6 +81,14 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 			all := config.Viper.GetBool("all")
 			if all && len(args) > 0 {
 				Fatal("The option --all can't be used with packages selectors.")
+			}
+
+			pretend, _ := cmd.Flags().GetBool("pretend")
+			if config.Viper.GetString("backend") == backend.BuildahBackend && !pretend {
+				err := backend.BuildahUnshare()
+				if err != nil {
+					Fatal("Error on enter in the buildah namespace: " + err.Error())
+				}
 			}
 		},
 		Run: func(cmd *cobra.Command, args []string) {
@@ -241,7 +250,7 @@ func newBuildCommand(config *cfg.AniseConfig) *cobra.Command {
 	flags.Bool("pretend", false, "Just print what packages will be compiled")
 	flags.StringP("output", "o", "terminal", "Output format ( Defaults: terminal, available: json,yaml )")
 
-	flags.String("backend", "docker", "backend used (docker,img)")
+	flags.String("backend", "docker", "backend used (docker,buildah)")
 	flags.Bool("privileged", true, "Privileged (Keep permissions)")
 	flags.Bool("all", false, "Build all packages of the first tree")
 	flags.StringSlice("values", []string{}, "Build values file to interpolate with each package")
