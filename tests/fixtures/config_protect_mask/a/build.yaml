@@ -1,0 +1,11 @@
+image: "alpine"
+prelude:
+  - echo foo > /test
+steps:
+  - echo c > /c
+  - mkdir -p /etc/a/masked /etc/a/excluded /opt/etc
+  - echo config > /etc/a/conf
+  - echo config > /etc/a/masked/conf
+  - echo config > /etc/a/excluded/conf
+  - echo config > /opt/etc/conf
+  - echo config > /opt/etc/masked.conf
