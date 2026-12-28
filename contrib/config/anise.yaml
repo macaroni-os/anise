@@ -179,6 +179,54 @@
 #        Define token authentication header
 #        token: "mytoken"
 # ---------------------------------------------
+# Repeaters configuration:
+# ---------------------------------------------
+# Servers (anise-repeater) used before the urls of the repositories. If a
+# repeater isn't available are used the urls of the repository.
+#
+# repeaters:
+#   - name: "lan"
+#     enable: true
+#     url: "https://repeater.mydomain.local:8443"
+#
+#     Names of the repositories that use the repeater. They could contain
+#     wildcards: with "*" all the repositories use it. The names and the urls
+#     of the other repositories are never sent to the repeater. Mandatory.
+#     repositories:
+#       - "macaroni-*"
+#
+#     Use the repeater only for the packages and their extra metadata with a
+#     checksum. The other files (repository.yaml, trees) are always retrieved from
+#     the urls of the repository, also with the relaxed validation.
+#     only_packages: false
+#
+#     strict:  the repository.yaml is always retrieved from the repository and
+#              the repeater is used only for the files with a checksum. The
+#              repeater can't alter the packages. (default)
+#     relaxed: also the repository.yaml is retrieved from the repeater, that is
+#              trusted like the repository. It works without access to the
+#              repository.
+#     validation: "strict"
+#
+#     Identity of the repeater. Without options are used the CAs of the system.
+#     With both ca and fingerprint both the checks are done.
+#     tls:
+#       fingerprint: "sha256:..."
+#       ca: "/etc/anise/repeater-ca.crt"
+#       Certificate of the client.
+#       cert: "/etc/anise/client.crt"
+#       key: "/etc/anise/client.key"
+#       Accept every certificate or an http url. Not usable with relaxed.
+#       insecure_skip_verify: false
+#
+#     Token sent to the repeater (auth.tokens of the repeater.yaml).
+#     token: "mytoken"
+#
+#     Max seconds without data received from the repeater. Then are used the
+#     urls of the repository.
+#     timeout: 60
+#
+# ---------------------------------------------
 # Solver parameter configuration:
 # ---------------------------------------------
 # solver:
