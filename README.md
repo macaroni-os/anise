@@ -117,7 +117,8 @@ $> anise box exec --rootfs /path/rootfs --backend native
 * The default entrypoint is `/bin/sh`. The stdin is attached only with `--stdin`.
 * The variables of the host aren't passed to the command: use `-e KEY=value`.
 * The changes are done directly in the rootfs.
-* If the command fails `anise` exits with 1. The original exit code is in the error message.
+* If the command fails `anise` exits with the same exit code, or with 128+N if the command is killed
+  by the signal N. All the other errors exit with 1.
 
 The backend is defined in the `box` section of the configuration and it's used by the finalizers too:
 

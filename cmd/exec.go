@@ -64,7 +64,9 @@ func newExecCommand(cfg *config.AniseConfig) *cobra.Command {
 				stdin, stdout, stderr, cfg)
 			err := b.Exec()
 			if err != nil {
-				Fatal(errors.Wrap(err, fmt.Sprintf("entrypoint: %s rootfs: %s", entrypoint, rootfs)))
+				Error(errors.Wrap(err, fmt.Sprintf("entrypoint: %s rootfs: %s", entrypoint, rootfs)))
+				// The parent process propagates the exit code of the command.
+				os.Exit(box.ExitCode(err))
 			}
 		},
 	}

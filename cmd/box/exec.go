@@ -74,7 +74,8 @@ func NewBoxExecCommand(cfg *config.AniseConfig) *cobra.Command {
 				stdin, stdout, stderr, cfg)
 			err := b.Run()
 			if err != nil {
-				Fatal(err)
+				Error(err)
+				os.Exit(box.ExitCode(err))
 			}
 		},
 	}
