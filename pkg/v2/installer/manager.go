@@ -126,7 +126,6 @@ func (m *ArtifactsManager) removePackageFiles(s *repos.Stone,
 	var cp *cfg.ConfigProtect
 	var err error
 	var files []string = []string{}
-	annotationDir := ""
 
 	p := s.ToPackage()
 
@@ -144,14 +143,11 @@ func (m *ArtifactsManager) removePackageFiles(s *repos.Stone,
 	}
 
 	if !m.Config.ConfigProtectSkip {
-		if p.HasAnnotation(string(pkg.ConfigProtectAnnnotation)) {
-			dir, ok := p.GetAnnotations()[string(pkg.ConfigProtectAnnnotation)].(string)
-			if ok {
-				annotationDir = dir
-			}
+		cp, err = cfg.NewConfigProtectFromPackage(p)
+		if err != nil {
+			Warning(fmt.Sprintf("[%s] %s. Ignored.",
+				s.HumanReadableString(), err.Error()))
 		}
-
-		cp = cfg.NewConfigProtect(annotationDir)
 		cp.Map(files)
 	}
 

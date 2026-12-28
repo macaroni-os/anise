@@ -8,6 +8,7 @@ package pkg
 type AnnotationKey string
 
 const (
-	ConfigProtectAnnnotation AnnotationKey = "config_protect"
-	SubsetsAnnotation        AnnotationKey = "subsets"
+	ConfigProtectAnnnotation    AnnotationKey = "config_protect"
+	ConfigProtectMaskAnnotation AnnotationKey = "config_protect_mask"
+	SubsetsAnnotation           AnnotationKey = "subsets"
 )

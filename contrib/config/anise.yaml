@@ -108,7 +108,11 @@
 # -----------------------------------------------
 # Define the list of directories where load
 # configuration files with the list of config
-# protect paths.
+# protect paths (dirs) and of the paths to
+# exclude from the config protect (excludes).
+# Packages could define additional excludes with
+# the annotation config_protect_mask. The excludes
+# always win over the protected paths.
 # config_protect_confdir:
 #   - /etc/anise/config.protect.d
 #

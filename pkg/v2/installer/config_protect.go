@@ -70,7 +70,7 @@ func LoadConfigProtectConfs(c *AniseConfig) error {
 				continue
 			}
 
-			if r.Name == "" || len(r.Directories) == 0 {
+			if r.Name == "" || (len(r.Directories) == 0 && len(r.Excludes) == 0) {
 				Warning("Invalid config protect file", file.Name())
 				Warning("File", file.Name(), "skipped.")
 				continue

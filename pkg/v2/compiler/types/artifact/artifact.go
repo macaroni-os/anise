@@ -695,20 +695,20 @@ func tarModifierWrapperFunc(path, dst string, header *tar.Header, content io.Rea
 
 func (a *PackageArtifact) GetProtectFiles() []string {
 	ans := []string{}
-	annotationDir := ""
 
 	if !AniseCfg.ConfigProtectSkip {
 
 		// a.CompileSpec could be nil when artifact.Unpack is used for tree tarball
-		if a.CompileSpec != nil &&
-			a.CompileSpec.GetPackage().HasAnnotation(string(pkg.ConfigProtectAnnnotation)) {
-			dir, ok := a.CompileSpec.GetPackage().GetAnnotations()[string(pkg.ConfigProtectAnnnotation)].(string)
-			if ok {
-				annotationDir = dir
-			}
+		var p *pkg.DefaultPackage
+		if a.CompileSpec != nil {
+			p = a.CompileSpec.GetPackage()
 		}
 
-		cp := NewConfigProtect(annotationDir)
+		cp, err := NewConfigProtectFromPackage(p)
+		if err != nil {
+			Warning(fmt.Sprintf("[%s] %s. Ignored.",
+				p.HumanReadableString(), err.Error()))
+		}
 		cp.Map(a.Files)
 
 		ans = cp.GetProtectFiles(true)

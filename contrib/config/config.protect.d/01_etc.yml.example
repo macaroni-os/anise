@@ -1,3 +1,7 @@
 name: "etc_conf"
 dirs:
   - "/etc/"
+# Paths (directories or files) to exclude from the config protect.
+# A directory excludes all the files under it.
+# excludes:
+#   - "/etc/env.d"
