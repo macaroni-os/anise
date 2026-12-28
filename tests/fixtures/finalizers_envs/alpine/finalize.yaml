@@ -4,3 +4,12 @@ install:
 - echo "$0" > /tmp/foo
 - if [ -z "$BUILD_ISO" ] ; then echo "test" > /tmp/foo2 ; fi
 - if [ -z "$CLI_ENV" ] ; then echo "test" > /tmp/foo3 ; fi
+- echo "$ANISE_ENABLE_SUBSETS" > /tmp/subsets
+- |
+  for s in devel foo ; do
+    case " $ANISE_ENABLE_SUBSETS " in
+      *" $s "*) echo "$s" > /tmp/subset-$s ;;
+    esac
+  done
+uninstall:
+- echo "$ANISE_ENABLE_SUBSETS" > /tmp/subsets-uninstall

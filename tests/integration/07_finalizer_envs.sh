@@ -73,6 +73,11 @@ finalizer_envs:
   - key: "BUILD_ISO"
     value: "1"
 
+subsets:
+  enabled:
+    - devel
+    - portage
+
 repos_confdir:
   - "$tmpdir/repos"
 
@@ -87,6 +92,10 @@ EOF
     ${ANISE} config --config $tmpdir/anise.yaml
     res=$?
     assertEquals 'config test successfully' "$res" "0"
+
+    # An anise command executed by a finalizer must use the subsets of the config.
+    local out="$(ANISE_ENABLE_SUBSETS="devel portage" ${ANISE} config --config $tmpdir/anise.yaml)"
+    assertContains 'subsets of the config used' "$out" "- portage"
 }
 
 testInstall() {
@@ -97,6 +106,17 @@ testInstall() {
   assertTrue 'finalizer does not run' "[ -e '$tmpdir/testrootfs/tmp/foo' ]"
   assertTrue 'finalizer env var is not present' "[ ! -e '$tmpdir/testrootfs/tmp/foo2' ]"
   assertTrue 'finalizer env var cli is not present' "[ ! -e '$tmpdir/testrootfs/tmp/foo3' ]"
+  assertEquals 'subsets available' "devel portage" "$(cat $tmpdir/testrootfs/tmp/subsets)"
+  assertTrue 'enabled subset' "[ -e '$tmpdir/testrootfs/tmp/subset-devel' ]"
+  assertTrue 'disabled subset' "[ ! -e '$tmpdir/testrootfs/tmp/subset-foo' ]"
+}
+
+testUninstall() {
+  $ANISE uninstall -y --config $tmpdir/anise.yaml seed/alpine-finalizer-envs
+  uninstallst=$?
+  assertEquals 'uninstall test successfully' "$uninstallst" "0"
+  assertEquals 'subsets available on uninstall' "devel portage" \
+    "$(cat $tmpdir/testrootfs/tmp/subsets-uninstall)"
 }
 
 
