@@ -25,6 +25,9 @@ testBuild() {
   assertEquals 'builds successfully' "$buildst" "0"
   assertTrue 'create package dep B' "[ -e '$tmpdir/testbuild/b-test-1.0.package.tar.zst' ]"
   assertTrue 'create package' "[ -e '$tmpdir/testbuild/c-test-1.0.package.tar.zst' ]"
+  sum=$(sha256sum $tmpdir/testbuild/c-test-1.0.extra-metadata.json.zstd | cut -d' ' -f1)
+  assertContains 'checksum of the extra metadata' \
+    "$(grep -A 3 '^extra_metadata_checksums:' $tmpdir/testbuild/c-test-1.0.metadata.yaml)" "$sum"
 }
 
 testRepo() {
@@ -78,6 +81,39 @@ testInstall() {
     installst=$?
     assertEquals 'install test successfully' "$installst" "0"
     assertTrue 'package installed' "[ -e '$tmpdir/testrootfs/c' ]"
+}
+
+testCheckPackage() {
+    extras=$tmpdir/testrootfs/var/db/anise/repos/main/extras
+    out=$($ANISE security check-package --config $tmpdir/anise.yaml test/c 2>&1)
+    assertEquals 'check package successfully' "$?" "0"
+    assertTrue 'extra metadata downloaded' "[ -e '$extras/c-test-1.0.extra-metadata.json.zstd' ]"
+
+    assertNotContains 'extra metadata verified' "$out" "without checksum"
+
+    # The local file altered is replaced.
+    echo "altered" >> $extras/c-test-1.0.extra-metadata.json.zstd
+    out=$($ANISE security check-package --config $tmpdir/anise.yaml test/c 2>&1)
+    assertContains 'local file refused' "$out" "Downloading it again"
+    assertContains 'package verified' "$out" "Package ok"
+    assertTrue 'local file replaced' \
+      "cmp $tmpdir/testbuild/c-test-1.0.extra-metadata.json.zstd $extras/c-test-1.0.extra-metadata.json.zstd"
+
+    # The file altered on the server is refused.
+    cp $tmpdir/testbuild/c-test-1.0.extra-metadata.json.zstd $tmpdir/extra.bak
+    echo "altered" >> $tmpdir/testbuild/c-test-1.0.extra-metadata.json.zstd
+    out=$($ANISE security check-package --force --config $tmpdir/anise.yaml test/c 2>&1)
+    assertContains 'altered file refused' "$out" "file integrity check failure"
+    assertTrue 'altered file not stored' "[ ! -e '$extras/c-test-1.0.extra-metadata.json.zstd' ]"
+    mv $tmpdir/extra.bak $tmpdir/testbuild/c-test-1.0.extra-metadata.json.zstd
+
+    # Package of a repository without the checksums of the extra metadata.
+    metadata=$tmpdir/testrootfs/var/db/anise/repos/main/treefs/test/c/1.0/metadata.json
+    sed -i.bak 's/"extra_metadata_checksums"/"unknown"/' $metadata
+    out=$($ANISE security check-package --config $tmpdir/anise.yaml test/c 2>&1)
+    assertContains 'warning without checksum' "$out" "extra metadata without checksum"
+    assertContains 'package checked without checksum' "$out" "Package ok"
+    mv $metadata.bak $metadata
 }
 
 testReInstall() {

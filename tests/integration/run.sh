@@ -8,6 +8,8 @@ if [ -z "${SKIP_ANISE_BUILD}" ] ; then
 pushd $ROOT_DIR
     CGO_ENABLED=0 go build -o "$ROOT_DIR/tests/integration/bin/anise"
 	  CGO_ENABLED=0 go build -o "$ROOT_DIR/tests/integration/bin/anise-build" ./anise-build
+    CGO_ENABLED=0 go build -o "$ROOT_DIR/tests/integration/bin/anise-repeater" ./anise-repeaters/anise-repeater
+    CGO_ENABLED=0 go build -o "$ROOT_DIR/tests/integration/bin/anise-repeaters-loader" ./anise-repeaters/anise-repeaters-loader
 popd
 fi
 
