@@ -1,0 +1,50 @@
+# The options of the server are in the file /etc/anise/repeater.yaml.
+# Use "systemctl edit anise-repeater" to change the options of the unit.
+
+[Unit]
+Description=Cache server for the packages of the anise repositories
+Documentation=https://github.com/macaroni-os/anise
+Wants=network-online.target
+After=network-online.target nss-lookup.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/anise-repeater serve --config /etc/anise/repeater.yaml
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+UMask=0077
+
+# Creates /var/cache/anise-repeater, the default of the option cache_dir.
+# All the other paths are read-only: with a different cache_dir define it with
+#   ReadWritePaths=/path/of/the/cache
+CacheDirectory=anise-repeater
+CacheDirectoryMode=0700
+
+# The server is executed as root without its capabilities. With another user
+# (User=) it must be able to read the config file and the private key.
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectClock=true
+ProtectHostname=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# MemoryDenyWriteExecute isn't used: it isn't compatible with the binaries
+# compressed with upx (make build-repeaters-small).
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

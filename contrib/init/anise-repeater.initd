@@ -1,0 +1,52 @@
+#!/sbin/openrc-run
+# Copyright © 2019-2026 Macaroni OS Linux
+# See AUTHORS and LICENSE for the license details and contributors.
+
+: "${ANISE_REPEATER_CONFIG:=/etc/anise/repeater.yaml}"
+: "${ANISE_REPEATER_CACHEDIR:=/var/cache/anise-repeater}"
+: "${ANISE_REPEATER_LOGFILE=/var/log/${RC_SVCNAME}.log}"
+
+name="anise-repeater"
+description="Cache server for the packages of the anise repositories"
+
+command="/usr/bin/anise-repeater"
+command_args="serve --config \"${ANISE_REPEATER_CONFIG}\" ${ANISE_REPEATER_OPTS}"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+retry="TERM/15/KILL/5"
+umask="${umask:-0077}"
+no_new_privs="yes"
+required_files="\"${ANISE_REPEATER_CONFIG}\""
+
+# Wait before checking that the process is still running: an error of the
+# configuration is reported by the start.
+start_stop_daemon_args="--wait 500"
+# The option --wait isn't supported by supervise-daemon.
+supervise_daemon_args=""
+
+if [ -n "${ANISE_REPEATER_USER}" ] ; then
+	command_user="${ANISE_REPEATER_USER}"
+fi
+
+if [ -n "${ANISE_REPEATER_LOGFILE}" ] ; then
+	output_log="${ANISE_REPEATER_LOGFILE}"
+	error_log="${ANISE_REPEATER_LOGFILE}"
+fi
+
+depend() {
+	use net dns logger
+	after firewall
+}
+
+start_pre() {
+	if [ -n "${ANISE_REPEATER_LOGFILE}" ] ; then
+		checkpath --file --mode 0640 --owner "${command_user:-root:root}" \
+			"${ANISE_REPEATER_LOGFILE}" || return 1
+	fi
+
+	# With root the directory is created by the server.
+	if [ -n "${command_user}" ] ; then
+		checkpath --directory --mode 0700 --owner "${command_user}" \
+			"${ANISE_REPEATER_CACHEDIR}" || return 1
+	fi
+}

@@ -1,0 +1,44 @@
+# ---------------------------------------------
+# /etc/conf.d/anise-repeater
+#
+# Options of the OpenRC service. The options of the
+# server are in the file /etc/anise/repeater.yaml.
+# ---------------------------------------------
+
+# Config file of the repeater.
+#ANISE_REPEATER_CONFIG="/etc/anise/repeater.yaml"
+
+# Additional arguments of the command serve.
+#ANISE_REPEATER_OPTS=""
+
+# User and group of the server. If empty it's used root.
+# The user must be able to read the config file and the private key
+# (tls.key), that is created by gencert readable only by its owner.
+# If the cache is already been used by another user, change the owner of
+# its files too.
+#ANISE_REPEATER_USER="anise-repeater:anise-repeater"
+
+# Directory of the cache, created with the right owner before the start.
+# It's used only with ANISE_REPEATER_USER and it must be the same of the
+# option cache_dir of the config file.
+#ANISE_REPEATER_CACHEDIR="/var/cache/anise-repeater"
+
+# Log file. Set it empty to use output_logger and error_logger.
+#ANISE_REPEATER_LOGFILE="/var/log/anise-repeater.log"
+
+# Send the log to syslog.
+#ANISE_REPEATER_LOGFILE=""
+#output_logger="logger -t anise-repeater -p daemon.info"
+#error_logger="logger -t anise-repeater -p daemon.err"
+
+# Permit to a user different from root to listen on a port under 1024.
+#capabilities="^cap_net_bind_service"
+
+# Limits of the process.
+#rc_ulimit="-n 65536"
+
+# Restart the server if it crashes.
+#supervisor="supervise-daemon"
+#respawn_delay=5
+#respawn_max=10
+#respawn_period=60
