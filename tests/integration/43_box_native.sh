@@ -163,6 +163,22 @@ testMount() {
   assertFalse 'command not executed' "[ -e '$tmpdir/testrootfs/report-missing' ]"
 }
 
+testConfigMounts() {
+  isSkipping && return
+  mkdir $tmpdir/source2 $tmpdir/shared
+  echo "config" > $tmpdir/source2/file
+  sed "s#^  backend: native#&\n  native_opts:\n    mounts:\n      - $tmpdir/source2:/mnt/box\n      - $tmpdir/shared:/report-shared#" \
+    $tmpdir/anise.yaml > $tmpdir/mounts.yaml
+
+  boxExec --config $tmpdir/mounts.yaml -- config-mount
+  assertEquals 'mount of the config' "config" "$(report config-mount mount)"
+
+  # The option -m is added to the mounts of the config and it has priority.
+  boxExec --config $tmpdir/mounts.yaml -m $tmpdir/source:/mnt/box -- shared/both
+  assertTrue 'other mounts of the config available' "[ -e '$tmpdir/shared/both' ]"
+  assertEquals 'mount of the option' "mounted" "$(sed -n 's/^mount=//p' $tmpdir/shared/both)"
+}
+
 testNobind() {
   isSkipping && return
   sed 's/^  backend: native/&\n  native_opts:\n    nobind: true/' \
