@@ -221,7 +221,8 @@
 # box:
 #
 #   Backend used to run the finalizers when the rootfs is
-#   different from /. Supported values: pivot|fchroot|native
+#   different from /. Supported values:
+#   pivot|fchroot|native|buildah
 #   Default is pivot, or native with the rootless mode.
 #   The native backend doesn't need external tools.
 #   backend: native
@@ -252,6 +253,17 @@
 #     Disable the bind of /proc, /sys and /dev.
 #     It can't be used with additional mounts.
 #     nobind: false
+#
+#   Options of the buildah backend. It requires the buildah
+#   tool installed on the host.
+#   buildah_opts:
+#     Isolation type: oci|rootless|chroot
+#     If empty the default of buildah is used.
+#     isolation: ""
+#
+#     Additional options for the command buildah run.
+#     args:
+#       - "--cap-add=all"
 #
 # ---------------------------------------------
 # Tarball flows configuration section:
