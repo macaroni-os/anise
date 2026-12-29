@@ -46,14 +46,23 @@ type DefaultBox struct {
 	Config                *config.AniseConfig
 }
 
+// SelectedBackend returns the backend used with the configuration.
+func SelectedBackend(cfg *config.AniseConfig) string {
+	backend := cfg.GetBox().Backend
+	if backend == "" {
+		backend = PivotBackend
+		if userns.IsRootless() {
+			// The pivot backend creates a namespace with only one uid.
+			backend = NativeBackend
+		}
+	}
+	return backend
+}
+
 func NewBox(cmd string, args, hostmounts, env []string,
 	rootfs string, stdin, stdout, stderr bool,
 	cfg *config.AniseConfig) Box {
-	backend := cfg.GetBox().Backend
-	if backend == "" && userns.IsRootless() {
-		// The pivot backend creates a namespace with only one uid.
-		backend = NativeBackend
-	}
+	backend := SelectedBackend(cfg)
 
 	if backend == FchrootBackend {
 		return NewFchrootBox(cmd, args, hostmounts, env,

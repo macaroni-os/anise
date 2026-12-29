@@ -145,13 +145,17 @@ box:
   removed at the end of the command. If the host hasn't a usable binfmt handler for the architecture
   of the rootfs, the static QEMU binary of the host is registered only for the box: nothing
   is copied in the rootfs, but the kernel >= 6.7 is needed. The file `/etc/resolv.conf` of the rootfs
-  is replaced with the file of the host. The option `mounts` defines additional paths to mount for the finalizers
+  is replaced with the file of the host. The architecture is detected from the command to run or from the
+  shell of the rootfs: when they aren't available, or when the rootfs contains the binaries of more
+  architectures, define it with the option `arch` or with `box exec --arch`. The option `mounts` defines additional paths to mount for the finalizers
   and for `box exec`, where they are added to the paths of the option `-m`:
 
   ```yaml
   box:
     backend: native
     native_opts:
+      # amd64|386|arm64|arm|riscv64|ppc|ppc64|ppc64le (default: detected)
+      arch: arm64
       # <path> or <source>:<target>
       mounts:
         - /var/cache/distfiles

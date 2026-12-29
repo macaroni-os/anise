@@ -10,10 +10,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	fileHelper "github.com/macaroni-os/anise/pkg/helpers/file"
@@ -45,6 +47,7 @@ var (
 		"arm64":   {elf.EM_AARCH64, elf.ELFCLASS64, elf.ELFDATA2LSB},
 		"arm":     {elf.EM_ARM, elf.ELFCLASS32, elf.ELFDATA2LSB},
 		"riscv64": {elf.EM_RISCV, elf.ELFCLASS64, elf.ELFDATA2LSB},
+		"ppc":     {elf.EM_PPC, elf.ELFCLASS32, elf.ELFDATA2MSB},
 		"ppc64":   {elf.EM_PPC64, elf.ELFCLASS64, elf.ELFDATA2MSB},
 		"ppc64le": {elf.EM_PPC64, elf.ELFCLASS64, elf.ELFDATA2LSB},
 	}
@@ -57,9 +60,34 @@ var (
 		hostArchs["riscv64"]: "qemu-riscv64",
 		hostArchs["ppc64"]:   "qemu-ppc64",
 		hostArchs["ppc64le"]: "qemu-ppc64le",
-		{elf.EM_PPC, elf.ELFCLASS32, elf.ELFDATA2MSB}: "qemu-ppc",
+		hostArchs["ppc"]:     "qemu-ppc",
 	}
 )
+
+// archAliases maps the names used by uname and by QEMU.
+var archAliases = map[string]string{
+	"x86_64":      "amd64",
+	"i386":        "386",
+	"i686":        "386",
+	"aarch64":     "arm64",
+	"powerpc":     "ppc",
+	"powerpc64":   "ppc64",
+	"powerpc64le": "ppc64le",
+}
+
+// parseArch returns the architecture from the name.
+func parseArch(name string) (elfArch, error) {
+	n := name
+	if a, ok := archAliases[n]; ok {
+		n = a
+	}
+	arch, ok := hostArchs[n]
+	if !ok {
+		return elfArch{}, fmt.Errorf("invalid architecture %s. Supported values: %s",
+			name, strings.Join(slices.Sorted(maps.Keys(hostArchs)), ", "))
+	}
+	return arch, nil
+}
 
 // isNative returns true if the host is able to
 // run the binaries of the architecture.
@@ -132,6 +160,13 @@ func detectRootfsArch(rootfs, cmd string) (elfArch, string) {
 	return elfArch{}, ""
 }
 
+// hasArchHandler is like hasBinfmtHandler for the executables of an
+// architecture, without a binary available.
+func hasArchHandler(dir string, arch elfArch) bool {
+	magic, _ := arch.binfmtRule()
+	return hasHandler(dir, append(magic, make([]byte, 256-len(magic))...))
+}
+
 // hasBinfmtHandler checks if there is already an handler available for
 // the binary that is usable from a chroot (flag F).
 func hasBinfmtHandler(dir, binary string) bool {
@@ -145,8 +180,10 @@ func hasBinfmtHandler(dir, binary string) bool {
 	if err != nil && err != io.ErrUnexpectedEOF {
 		return false
 	}
-	header = header[:n]
+	return hasHandler(dir, header[:n])
+}
 
+func hasHandler(dir string, header []byte) bool {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return false

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 
 	"github.com/macaroni-os/anise/pkg/config"
@@ -77,8 +78,8 @@ var _ = Describe("Native box", func() {
 
 		It("Generates the flags of the options", func() {
 			Expect((&config.NativeOpts{}).GetFlags()).To(BeEmpty())
-			Expect((&config.NativeOpts{Cpu: "max", NoBind: true}).GetFlags()).To(
-				Equal([]string{"--cpu=max", "--nobind"}))
+			Expect((&config.NativeOpts{Arch: "arm64", Cpu: "max", NoBind: true}).GetFlags()).To(
+				Equal([]string{"--arch=arm64", "--cpu=max", "--nobind"}))
 		})
 	})
 
@@ -147,6 +148,59 @@ var _ = Describe("Native box", func() {
 			Expect(matchBinfmtHandler("enabled\nflags: F\n"+rule, header[:4])).To(BeFalse())
 		})
 
+		It("Parses the names", func() {
+			for name, arch := range map[string]string{
+				"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64", "i686": "386", "powerpc": "ppc",
+			} {
+				a, err := parseArch(name)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(a).To(Equal(hostArchs[arch]))
+			}
+			_, err := parseArch("foo")
+			Expect(err).To(MatchError(ContainSubstring("Supported values: 386, amd64")))
+		})
+
+		It("Uses the architecture of the options", func() {
+			rootfs := GinkgoT().TempDir()
+			cfg := config.NewAniseConfig(nil)
+			target := func(arch string) (*boxTarget, error) {
+				cfg.GetBox().NativeOpts = &config.NativeOpts{Arch: arch}
+				return NewNativeBox("sh", []string{}, []string{}, []string{},
+					rootfs, false, true, true, cfg).(*NativeBox).target()
+			}
+			foreign := "arm64"
+			if runtime.GOARCH == foreign {
+				foreign = "riscv64"
+			}
+
+			// Without binaries.
+			t, err := target("")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(t.needQemu()).To(BeFalse())
+			t, err = target(foreign)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(t.needQemu()).To(BeTrue())
+			Expect(t.mismatch).To(BeEmpty())
+			_, err = target("foo")
+			Expect(err).To(HaveOccurred())
+
+			// With a binary of the host.
+			exe, err := os.ReadFile("/proc/self/exe")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(os.MkdirAll(filepath.Join(rootfs, "bin"), 0755)).ToNot(HaveOccurred())
+			Expect(os.WriteFile(filepath.Join(rootfs, "bin/sh"), exe, 0755)).ToNot(HaveOccurred())
+			t, err = target(runtime.GOARCH)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(t.needQemu()).To(BeFalse())
+			Expect(t.binary).ToNot(BeEmpty())
+			Expect(t.mismatch).To(BeEmpty())
+			t, err = target(foreign)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(t.needQemu()).To(BeTrue())
+			Expect(t.binary).To(BeEmpty())
+			Expect(t.mismatch).To(ContainSubstring("bin/sh"))
+		})
+
 		It("Generates the string to register QEMU", func() {
 			Expect(binfmtRegisterString(hostArchs["arm64"], "/usr/bin/qemu")).To(Equal(
 				`:anise-qemu-aarch64:M::` +
@@ -169,6 +223,8 @@ var _ = Describe("Native box", func() {
 					"mask ffffffffffffff00fffffffffffffffffeffffff\n"), 0644)).
 				ToNot(HaveOccurred())
 			Expect(hasBinfmtHandler(dir, binary)).To(BeTrue())
+			Expect(hasArchHandler(dir, hostArchs["arm64"])).To(BeTrue())
+			Expect(hasArchHandler(dir, hostArchs["riscv64"])).To(BeFalse())
 		})
 
 		It("Fails without QEMU", func() {

@@ -51,9 +51,11 @@ func newExecCommand(cfg *config.AniseConfig) *cobra.Command {
 			if cmd.Flags().Changed("backend") {
 				cfg.GetBox().Backend, _ = cmd.Flags().GetString("backend")
 			}
+			arch, _ := cmd.Flags().GetString("arch")
 			cpu, _ := cmd.Flags().GetString("cpu")
 			nobind, _ := cmd.Flags().GetBool("nobind")
 			cfg.GetBox().NativeOpts = &config.NativeOpts{
+				Arch:   arch,
 				Cpu:    cpu,
 				NoBind: nobind,
 			}
@@ -87,6 +89,7 @@ func newExecCommand(cfg *config.AniseConfig) *cobra.Command {
 
 	execCmd.Flags().String("entrypoint", "/bin/sh", "Entrypoint command (/bin/sh)")
 	execCmd.Flags().String("backend", "", "Box backend")
+	execCmd.Flags().String("arch", "", "Architecture of the rootfs (native backend)")
 	execCmd.Flags().String("cpu", "", "CPU model used by QEMU (native backend)")
 	execCmd.Flags().Bool("nobind", false, "Disable bind mounts (native backend)")
 

@@ -302,6 +302,13 @@
 #
 #   Options of the native backend.
 #   native_opts:
+#     Architecture of the rootfs: amd64|386|arm64|arm|riscv64|ppc|ppc64|ppc64le.
+#     If empty it's detected from the command to run or from the shell of the
+#     rootfs. Define it if they aren't available or if the rootfs contains the
+#     binaries of more architectures. The option --arch of the box exec command
+#     overrides it.
+#     arch: ""
+#
 #     CPU model used by QEMU when the architecture of the
 #     rootfs is different from the host.
 #     cpu: ""

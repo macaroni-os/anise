@@ -59,6 +59,46 @@ func (n *NativeBox) opts() *config.NativeOpts {
 	return &config.NativeOpts{}
 }
 
+// boxTarget is the architecture of the commands of a box.
+type boxTarget struct {
+	arch     elfArch
+	known    bool   // False if it isn't defined and not detected.
+	binary   string // Binary with the architecture, if it's available.
+	mismatch string // Warning for the user.
+}
+
+func (t *boxTarget) needQemu() bool { return t.known && !t.arch.isNative() }
+
+func (t *boxTarget) hasHandler() bool {
+	if t.binary != "" {
+		return hasBinfmtHandler(binfmtDir, t.binary)
+	}
+	return hasArchHandler(binfmtDir, t.arch)
+}
+
+// target returns the architecture defined by the options or, without it, the
+// architecture detected from the rootfs.
+func (n *NativeBox) target() (*boxTarget, error) {
+	detected, binary := detectRootfsArch(n.Root, n.Cmd)
+	name := n.opts().Arch
+	if name == "" {
+		return &boxTarget{arch: detected, known: binary != "", binary: binary}, nil
+	}
+
+	arch, err := parseArch(name)
+	if err != nil {
+		return nil, err
+	}
+	ans := &boxTarget{arch: arch, known: true}
+	if binary != "" && detected == arch {
+		ans.binary = binary
+	} else if binary != "" {
+		ans.mismatch = fmt.Sprintf("Using the architecture %s but %s is for %s (%s).",
+			name, binary, detected.Machine, detected.Class)
+	}
+	return ans, nil
+}
+
 // Run executes the hidden command `anise exec` in a new mount namespace.
 func (n *NativeBox) Run() error {
 	root, err := filepath.Abs(n.Root)
@@ -83,9 +123,14 @@ func (n *NativeBox) Run() error {
 
 	attr := &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNS}
 
-	arch, binary := detectRootfsArch(n.Root, n.Cmd)
-	if binary != "" && !arch.isNative() && !userns.IsRootless() &&
-		!hasBinfmtHandler(binfmtDir, binary) {
+	target, err := n.target()
+	if err != nil {
+		return err
+	}
+	if target.mismatch != "" {
+		Warning(target.mismatch)
+	}
+	if target.needQemu() && !userns.IsRootless() && !target.hasHandler() {
 		// Use an user namespace with the same ids of the host
 		// to register QEMU without changes to the host.
 		attr.Cloneflags |= syscall.CLONE_NEWUSER
@@ -138,9 +183,13 @@ func (n *NativeBox) Exec() error {
 	env := append([]string{}, n.Env...)
 	env = append(env, "ANISE_CHROOT=1")
 
-	arch, binary := detectRootfsArch(n.Root, n.Cmd)
-	if binary != "" && !arch.isNative() {
-		if !hasBinfmtHandler(binfmtDir, binary) {
+	target, err := n.target()
+	if err != nil {
+		return err
+	}
+	arch := target.arch
+	if target.needQemu() {
+		if !target.hasHandler() {
 			qemu, err := findQemu(arch)
 			if err != nil {
 				return err
@@ -188,7 +237,7 @@ func (n *NativeBox) Exec() error {
 		}
 	}
 
-	if binary != "" && arch == arch386 && runtime.GOARCH == "amd64" {
+	if target.known && arch == arch386 && runtime.GOARCH == "amd64" {
 		_, _, errno := unix.RawSyscall(unix.SYS_PERSONALITY, perLinux32, 0, 0)
 		if errno != 0 {
 			return fmt.Errorf("error on set personality: %w", errno)

@@ -58,6 +58,20 @@ func NewBoxExecCommand(cfg *config.AniseConfig) *cobra.Command {
 				cfg.GetBox().Backend = backend
 			}
 
+			// Override the architecture defined in the configuration.
+			if arch, _ := cmd.Flags().GetString("arch"); arch != "" {
+				if backend := box.SelectedBackend(cfg); backend != box.NativeBackend {
+					Fatal(fmt.Sprintf(
+						"The option --arch is supported only by the native backend and not by %s.", backend))
+				}
+				opts := &config.NativeOpts{}
+				if cfg.GetBox().NativeOpts != nil {
+					opts = cfg.GetBox().NativeOpts
+				}
+				opts.Arch = arch
+				cfg.GetBox().NativeOpts = opts
+			}
+
 			if base {
 				var ss []string
 				for _, a := range args {
@@ -96,6 +110,10 @@ func NewBoxExecCommand(cfg *config.AniseConfig) *cobra.Command {
 	ans.Flags().String("entrypoint", "/bin/sh", "Entrypoint command (/bin/sh)")
 	ans.Flags().String("backend", "",
 		"Box backend: "+strings.Join(box.Backends, "|")+". Override the value of the configuration.")
+
+	ans.Flags().String("arch", "",
+		"Architecture of the rootfs, i.e. arm64 (native backend). By default it's detected from the\n"+
+			"binaries of the rootfs. Override the value of the configuration.")
 
 	return ans
 }
